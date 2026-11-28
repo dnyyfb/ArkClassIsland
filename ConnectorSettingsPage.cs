@@ -65,7 +65,7 @@ public class ConnectorSettingsPage : SettingsPageBase
         root.Children.Add(_regText);
         root.Children.Add(_hbText);
         root.Children.Add(_errText);
-        root.Children.Add(new TextBlock { Text = "管理后台：" + _config.ServerUrl.TrimEnd('/') + "/iot/classisland/", Foreground = Brushes.DodgerBlue, TextWrapping = TextWrapping.Wrap });
+        root.Children.Add(new TextBlock { Text = "管理后台：" + ConnectorConfig.DefaultServerUrl + "/iot/classisland/", Foreground = Brushes.DodgerBlue, TextWrapping = TextWrapping.Wrap });
 
         // ---- 账号绑定（OAuth） ----
         root.Children.Add(SectionTitle("账号绑定"));
@@ -88,13 +88,12 @@ public class ConnectorSettingsPage : SettingsPageBase
         root.Children.Add(SectionTitle("设备信息"));
         root.Children.Add(LabeledReadOnly("设备 ID（绑定凭据，勿泄露）", _config.DeviceId));
         root.Children.Add(LabeledReadOnly("电脑名", Environment.MachineName));
-        root.Children.Add(LabeledReadOnly("插件版本", "2.3.0.0（ClassIsland 2.x / SDK 2.1.0.1）"));
+        root.Children.Add(LabeledReadOnly("插件版本", "2.5.1.0（ClassIsland 2.x / SDK 2.1.0.1）"));
         root.Children.Add(LabeledReadOnly("ClassIsland 版本", AppBase.AppVersion));
 
         // ---- 配置 ----
         root.Children.Add(SectionTitle("连接配置"));
         var nameBox = LabeledInput("设备名称（显示在网页设备列表）", _config.DeviceName, out var nameInput);
-        var urlInput = new TextBox { Text = _config.ServerUrl, IsVisible = false };
         var hbBox = LabeledInput("心跳间隔（秒，2-60）", _config.HeartbeatSeconds.ToString(), out var hbInput);
         root.Children.Add(nameBox);
         root.Children.Add(hbBox);
@@ -129,8 +128,8 @@ public class ConnectorSettingsPage : SettingsPageBase
             VerticalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
         };
 
-        saveBtn.Click += (_, _) => SaveOnly(nameInput, urlInput, hbInput, false);
-        regBtn.Click += async (_, _) => SaveOnly(nameInput, urlInput, hbInput, true);
+        saveBtn.Click += (_, _) => SaveOnly(nameInput, hbInput, false);
+        regBtn.Click += async (_, _) => SaveOnly(nameInput, hbInput, true);
         testBtn.Click += async (_, _) => await SendTestNotification();
         bindBtn.Click += async (_, _) => await StartBinding();
         checkBtn.Click += async (_, _) => await CheckBinding();
@@ -176,9 +175,8 @@ public class ConnectorSettingsPage : SettingsPageBase
         return p;
     }
 
-    private void SaveOnly(TextBox nameInput, TextBox urlInput, TextBox hbInput, bool reRegister)
+    private void SaveOnly(TextBox nameInput, TextBox hbInput, bool reRegister)
     {
-        var url = ConnectorConfig.DefaultServerUrl;
         if (!int.TryParse(hbInput.Text, out var hb) || hb < 2 || hb > 60)
         {
             _status.Foreground = Brushes.OrangeRed;
@@ -186,7 +184,6 @@ public class ConnectorSettingsPage : SettingsPageBase
             return;
         }
         _config.DeviceName = string.IsNullOrWhiteSpace(nameInput.Text) ? Environment.MachineName : nameInput.Text.Trim();
-        _config.ServerUrl = url;
         _config.HeartbeatSeconds = hb;
         _config.Save();
         _status.Foreground = Brushes.Green;
