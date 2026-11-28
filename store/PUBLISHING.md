@@ -1,12 +1,12 @@
 # ArkClassIsland 上架 ClassIsland 插件市场步骤
 
 > 依据官方文档：https://docs.classisland.tech/dev/plugins/publishing.html （2026-11-28 核对）
-> 上架硬性条件：开源项目 + 开源许可证（已备 MIT LICENSE）+ 代码托管 GitHub。
+> 上架硬性条件：开源项目 + 开源许可证（已备 GPL-3.0 LICENSE）+ 代码托管 GitHub。
 
 ## 已完成（本次准备）
 - [x] 插件统一更名 ArkClassIsland（id `arkclassisland`、程序集 ArkClassIsland.dll、UI 显示名）
 - [x] manifest.yml 补齐 name/description/author/version/apiVersion/supportedOSPlatforms
-- [x] MIT LICENSE、.gitignore
+- [x] GPL-3.0 LICENSE、.gitignore
 - [x] 官方一键打包 cipx + MD5 校验信息（cipx/ 目录，dist/ 留存副本）
 - [x] 市场索引清单 store/arkclassisland.yml
 
