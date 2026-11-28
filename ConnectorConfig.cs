@@ -9,8 +9,6 @@ public class ConnectorConfig
 {
     /// <summary>内置方舟服务器地址（界面上不再提供修改入口）。</summary>
     public const string DefaultServerUrl = "https://ark.magicjun.cn:59565";
-
-    public string ServerUrl { get; set; } = "https://ark.magicjun.cn:59565";
     public string DeviceId { get; set; } = "";
     public string DeviceName { get; set; } = Environment.MachineName;
     public string Token { get; set; } = "";
