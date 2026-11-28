@@ -22,7 +22,7 @@ public class ServerClient
         _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
     }
 
-    private string Api(string action) => $"{_config.ServerUrl.TrimEnd('/')}/iot/classisland/api.php?action={action}";
+    private string Api(string action) => $"{ConnectorConfig.DefaultServerUrl}/iot/classisland/api.php?action={action}";
 
     private async Task<JsonElement?> PostAsync(string action, object payload)
     {
@@ -62,7 +62,7 @@ public class ServerClient
         if (!r.Value.TryGetProperty("authorizePath", out var p)) return null;
         var path = p.GetString() ?? "";
         if (path.Length == 0) return null;
-        return _config.ServerUrl.TrimEnd('/') + path;
+        return ConnectorConfig.DefaultServerUrl + path;
     }
 
     /// <summary>查询当前绑定账号；返回 null 表示请求失败。</summary>
