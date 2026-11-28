@@ -1,0 +1,8 @@
+bin/
+obj/
+cipx/
+dist/
+tools/
+*.user
+*.bak-*
+ClassIsland-master.zip

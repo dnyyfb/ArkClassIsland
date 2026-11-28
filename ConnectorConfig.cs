@@ -1,0 +1,64 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace ArkClassIsland;
+
+/// <summary>连接器配置，持久化到插件配置目录 config.json。</summary>
+public class ConnectorConfig
+{
+    /// <summary>内置方舟服务器地址（界面上不再提供修改入口）。</summary>
+    public const string DefaultServerUrl = "https://ark.magicjun.cn:59565";
+
+    public string ServerUrl { get; set; } = "https://ark.magicjun.cn:59565";
+    public string DeviceId { get; set; } = "";
+    public string DeviceName { get; set; } = Environment.MachineName;
+    public string Token { get; set; } = "";
+    public bool AllowInsecureTls { get; set; } = false;
+    /// <summary>心跳间隔（秒），同时是指令轮询与性能上报周期。</summary>
+    public int HeartbeatSeconds { get; set; } = 5;
+    /// <summary>主界面文字组件当前显示的文字（由方舟端下发，此处仅用于重启后恢复）。</summary>
+    public string UiText { get; set; } = "";
+    /// <summary>已绑定的方舟账号；空 = 未绑定，插件会引导用户完成 OAuth 授权。</summary>
+    public string Owner { get; set; } = "";
+    /// <summary>是否已自动打开过浏览器引导授权（只自动打开一次，之后由设置页手动发起）。</summary>
+    public bool BindPrompted { get; set; } = false;
+
+    [JsonIgnore] public string ConfigDir { get; private set; } = "";
+
+    public static ConnectorConfig Load(string configDir)
+    {
+        var cfg = new ConnectorConfig { ConfigDir = configDir };
+        try
+        {
+            var file = Path.Combine(configDir, "config.json");
+            if (File.Exists(file))
+            {
+                var loaded = JsonSerializer.Deserialize<ConnectorConfig>(File.ReadAllText(file));
+                if (loaded != null)
+                {
+                    loaded.ConfigDir = configDir;
+                    cfg = loaded;
+                }
+            }
+        }
+        catch { /* 配置损坏时使用默认值 */ }
+        if (string.IsNullOrWhiteSpace(cfg.DeviceId))
+        {
+            cfg.DeviceId = Guid.NewGuid().ToString("D");
+            cfg.Save();
+        }
+        return cfg;
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(ConfigDir);
+            File.WriteAllText(Path.Combine(ConfigDir, "config.json"),
+                JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch { /* 忽略写入失败，内存配置仍可用 */ }
+    }
+}
