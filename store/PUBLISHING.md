@@ -10,7 +10,13 @@
 - [x] 官方一键打包 cipx + MD5 校验信息（cipx/ 目录，dist/ 留存副本）
 - [x] 市场索引清单 store/arkclassisland.yml
 
-## 待主人操作（需要你的 GitHub 账号）
+## 执行状态（2026-11-29 更新）
+- [x] 仓库已建：https://github.com/dnyyfb/ArkClassIsland （main 分支，19 文件，参考源码/二进制已排除）
+- [x] 索引清单占位已替换为 dnyyfb 并推送
+- [x] Release 已发：https://github.com/dnyyfb/ArkClassIsland/releases/tag/2.5.0.0 （cipx 966,588B + MD5 校验，匿名下载验证通过）
+- [ ] **PR 暂缓（主人指示）**：fork 插件源仓库 → index/plugins-v2/arkclassisland.yml → PR，待主人确认后执行
+
+## 原步骤存档（需要你的 GitHub 账号）
 1. **建仓库**：在 GitHub 新建公开仓库 `ArkClassIsland`，上传项目源码（排除 bin/obj/dist/cipx/ClassIsland-master.zip，.gitignore 已配好）。
 2. **替换占位**：把 `store/arkclassisland.yml` 里的 `<GITHUB_OWNER>` 全部替换为你的 GitHub 用户名/组织名（共 2 处：url、repoOwner）。
 3. **发 Release**：Tag 严格填写 `2.5.0.0`（纯四段数字，不能带 v 等前缀），上传 `ArkClassIsland.cipx`，发行日志中粘贴 `checksums.md` 的内容（含 `<!-- CLASSISLAND_PKG_MD5 {...} -->`）。
