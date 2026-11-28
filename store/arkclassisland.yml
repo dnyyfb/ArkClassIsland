@@ -9,7 +9,7 @@ repoOwner: dnyyfb
 repoName: ArkClassIsland
 assetsRoot: main/
 artifactName: ArkClassIsland.cipx
-version: 2.5.0.0
+version: 2.5.1.0
 apiVersion: 2.0.0.0
 author: 幻菌科技技术部
 supportedOSPlatforms:
