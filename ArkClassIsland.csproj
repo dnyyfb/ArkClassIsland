@@ -8,7 +8,7 @@
     <UseWPF>false</UseWPF>
     <EnableDynamicLoading>True</EnableDynamicLoading>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
-    <Version>2.5.1.0</Version>
+    <Version>2.5.2.0</Version>
     <AssemblyName>ArkClassIsland</AssemblyName>
     <RootNamespace>ArkClassIsland</RootNamespace>
   </PropertyGroup>
