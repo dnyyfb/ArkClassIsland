@@ -256,6 +256,16 @@ public class ConnectorService : BackgroundService
             }
             case "clear-overlay":
                 return JsonSerializer.Serialize(TimetableService.Clear(_services));
+            case "replace-lesson":
+            {
+                var idx = p.TryGetProperty("index", out var pi) && pi.ValueKind == JsonValueKind.Number ? pi.GetInt32() : -1;
+                var subjectId = p.TryGetProperty("subjectId", out var ps) && ps.ValueKind == JsonValueKind.String
+                    ? ps.GetString() ?? "" : "";
+                var permanent = p.TryGetProperty("permanent", out var pr) && pr.ValueKind == JsonValueKind.True;
+                if (idx < 0) throw new InvalidOperationException("缺少要替换的课程序号");
+                if (subjectId == "") throw new InvalidOperationException("缺少目标课程");
+                return JsonSerializer.Serialize(TimetableService.Replace(_services, idx, subjectId, permanent));
+            }
             case "get-settings":
                 return JsonSerializer.Serialize(_settings.ReadAll());
             case "set-setting":
