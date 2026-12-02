@@ -102,8 +102,61 @@ public static class TimetableService
             ["name"] = plan.Name,
             ["planId"] = id?.ToString() ?? "",
             ["isOverlay"] = plan.IsOverlay,
-            ["lessons"] = lessons
+            ["lessons"] = lessons,
+            ["subjects"] = Subjects(ctx)
         };
+    }
+
+    /// <summary>档案里定义的全部课程（供网页端「单课替换」下拉使用）。</summary>
+    private static List<object> Subjects(Ctx ctx)
+    {
+        var list = new List<object>();
+        foreach (var kv in ctx.Profile.Subjects.OrderBy(x => x.Value.Name, StringComparer.CurrentCulture))
+        {
+            list.Add(new { id = kv.Key.ToString(), name = kv.Value.Name, teacher = kv.Value.TeacherName });
+        }
+        return list;
+    }
+
+    /// <summary>单课替换：把当天第 index 节课替换为指定课程（subjectId）；permanent 时同时写回原课表。</summary>
+    public static object Replace(IServiceProvider services, int index, string subjectId, bool permanent)
+    {
+        var ctx = Resolve(services) ?? throw new InvalidOperationException("无法访问 ClassIsland 档案服务");
+        var tp = GetTodayPlan(services, ctx) ?? throw new InvalidOperationException("今天没有可用的课表");
+        var plan = tp.plan;
+
+        if (!Guid.TryParse(subjectId, out var sid) || !ctx.Profile.Subjects.ContainsKey(sid))
+            throw new InvalidOperationException("课程不存在（subjectId 无效）");
+        var count = plan.Classes.Count;
+        if (index < 0 || index >= count) throw new InvalidOperationException($"课程序号超出范围（共 {count} 节）");
+
+        ClassPlan target = plan;
+        if (!plan.IsOverlay)
+        {
+            if (tp.id == null) throw new InvalidOperationException("今天没有可用的正式课表，无法创建临时层");
+            var newId = Call(ctx, "CreateTempClassPlan", tp.id.Value, (Guid?)null, (DateTime?)null) as Guid?;
+            if (newId == null || !ctx.Profile.ClassPlans.TryGetValue(newId.Value, out var overlay))
+                throw new InvalidOperationException("创建临时层失败");
+            target = overlay;
+        }
+
+        target.Classes[index].SubjectId = sid;
+        target.Classes[index].IsChangedClass = true;
+        if (permanent && target.IsOverlay && target.OverlaySourceId is Guid src
+            && ctx.Profile.ClassPlans.TryGetValue(src, out var original) && index < original.Classes.Count)
+        {
+            original.Classes[index].SubjectId = sid;
+            original.Classes[index].IsChangedClass = true;
+        }
+
+        Save(ctx);
+        var res = Describe(services, ctx, target, target.IsOverlay ? null : tp.id);
+        res["replaced"] = index;
+        res["subjectId"] = sid.ToString();
+        res["subject"] = ctx.Profile.Subjects[sid].Name;
+        res["permanent"] = permanent;
+        res["createdOverlay"] = !plan.IsOverlay;
+        return res;
     }
 
     /// <summary>读取当天课表（含时间、科目、老师、是否临时层）。</summary>
