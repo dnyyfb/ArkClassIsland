@@ -30,18 +30,20 @@ public static class PluginUpdater
         var market = services.GetService(typeof(IPluginMarketService)) as IPluginMarketService
             ?? throw new InvalidOperationException("ClassIsland 插件市场服务不可用，无法发起更新");
 
-        // 1. 确保插件源已登记（幂等）
-        EnsureIndexRegistered(services);
-
-        // 2. 刷新插件源：ClassIsland 会下载索引、比对版本、按需自动下载插件包
-        await market.RefreshPluginSourceAsync();
+        // 1. 确保插件源已登记（幂等）；2. 刷新插件源：ClassIsland 会下载索引、比对版本、按需自动下载插件包。
+        // 两步都放到 UI 线程执行：插件市场会更新绑定到界面的集合，跨线程改集合可能出问题。
+        await RunOnUi(() =>
+        {
+            EnsureIndexRegistered(services);
+            return market.RefreshPluginSourceAsync();
+        });
         for (var i = 0; i < 15 && market.IsLoadingPluginSource; i++) await Task.Delay(1000);
 
         var item = FindLocalPlugin(market);
         if (item == null)
         {
             // 索引可能还没落地（刚好有别的刷新在跑），重试一次
-            try { market.LoadPluginSource(); } catch { }
+            await RunOnUi(() => { try { market.LoadPluginSource(); } catch { } });
             item = FindLocalPlugin(market);
         }
         if (item == null)
@@ -53,7 +55,7 @@ public static class PluginUpdater
             if (remote.Length > 0 && CompareVersion(LocalVersion, remote) >= 0)
                 return $"当前已是最新版本 v{LocalVersion}，无需更新";
             // 索引里版本更高但没标记可更新：手动重载一次索引
-            try { market.LoadPluginSource(); } catch { }
+            await RunOnUi(() => { try { market.LoadPluginSource(); } catch { } });
             item = FindLocalPlugin(market) ?? item;
         }
 
@@ -66,7 +68,7 @@ public static class PluginUpdater
         // 4. 未自动下载（用户关了自动更新）时，主动发起下载 —— 等同于插件列表里点「更新」
         if (!item.RestartRequired)
         {
-            try { market.RequestDownloadPlugin(PluginId); } catch { /* 已在下载中会抛异常，忽略 */ }
+            await RunOnUi(() => { try { market.RequestDownloadPlugin(PluginId); } catch { /* 已在下载中会抛异常，忽略 */ } });
             for (var i = 0; i < 20 && !item.RestartRequired; i++) await Task.Delay(1000);
         }
 
@@ -75,8 +77,23 @@ public static class PluginUpdater
             : $"已发起插件更新（目标 v{remote}），ClassIsland 正在下载，可在「已安装插件」列表查看进度";
     }
 
-    private static PluginInfo? FindLocalPlugin(IPluginMarketService market)
+    /// <summary>在 Avalonia UI 线程上执行（已在 UI 线程则直接执行）。</summary>
+    private static Task RunOnUi(Action action)
     {
+        var d = Avalonia.Threading.Dispatcher.UIThread;
+        if (d.CheckAccess()) { action(); return Task.CompletedTask; }
+        return d.InvokeAsync(action).GetTask();
+    }
+
+    /// <summary>在 Avalonia UI 线程上执行异步操作（已在 UI 线程则直接执行）。</summary>
+    private static Task RunOnUi(Func<Task> action)
+    {
+        var d = Avalonia.Threading.Dispatcher.UIThread;
+        if (d.CheckAccess()) return action();
+        return d.InvokeAsync(new Func<Task>(action));
+    }
+
+    private static PluginInfo? FindLocalPlugin(IPluginMarketService market)    {
         if (market.MergedPlugins == null) return null;
         if (!market.MergedPlugins.TryGetValue(PluginId, out var item)) return null;
         return item;
