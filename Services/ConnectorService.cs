@@ -281,6 +281,13 @@ public class ConnectorService : BackgroundService
                 await Dispatcher.UIThread.InvokeAsync(() => _settings.RemoveOverlay(name));
                 return $"已恢复 {name} 为本地设置";
             }
+            case "update-plugin":
+            {
+                // 网页端点击「升级插件」：调用 ClassIsland 自带的插件更新流程
+                var ver = p.TryGetProperty("version", out var pv) && pv.ValueKind == JsonValueKind.String
+                    ? pv.GetString() ?? "" : "";
+                return await PluginUpdater.TriggerAsync(_services, ver);
+            }
             case "power":
             {
                 var act = p.TryGetProperty("action", out var pa) ? pa.GetString() ?? "" : "";
