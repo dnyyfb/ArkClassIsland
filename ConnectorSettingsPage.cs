@@ -34,6 +34,10 @@ public class ConnectorSettingsPage : SettingsPageBase
     private readonly TextBlock _regText;
     private readonly TextBlock _errText;
     private readonly TextBlock _bindText;
+    private readonly CheckBox _notifyAllChk;
+    private readonly CheckBox _remoteNotifyChk;
+    private readonly CheckBox _bindingNotifyChk;
+    private readonly CheckBox _fileNotifyChk;
 
     public ConnectorSettingsPage(ConnectorConfig config, IServiceProvider services)
     {
@@ -85,6 +89,42 @@ public class ConnectorSettingsPage : SettingsPageBase
         var hbBox = LabeledInput("心跳间隔（秒，2-60）", _config.HeartbeatSeconds.ToString(), out var hbInput);
         root.Children.Add(nameBox);
         root.Children.Add(hbBox);
+
+        // ---- 通知设置 ----
+        root.Children.Add(SectionTitle("通知设置"));
+        _notifyAllChk = new CheckBox
+        {
+            Content = "启用 ArkClassIsland 提醒（总开关）",
+            IsChecked = _config.NotificationsEnabled,
+            Margin = new global::Avalonia.Thickness(0, 0, 0, 2)
+        };
+        _remoteNotifyChk = new CheckBox
+        {
+            Content = "远程通知 — 网页端下发的强调通知",
+            IsChecked = _config.RemoteNotificationEnabled,
+            Margin = new global::Avalonia.Thickness(18, 0, 0, 2)
+        };
+        _bindingNotifyChk = new CheckBox
+        {
+            Content = "绑定提醒 — 绑定成功 / 解绑 / 账号变更 / 授权引导",
+            IsChecked = _config.BindingNotificationEnabled,
+            Margin = new global::Avalonia.Thickness(18, 0, 0, 2)
+        };
+        _fileNotifyChk = new CheckBox
+        {
+            Content = "文件送达 — 文件已保存到桌面",
+            IsChecked = _config.FileNotificationEnabled,
+            Margin = new global::Avalonia.Thickness(18, 0, 0, 2)
+        };
+        root.Children.Add(_notifyAllChk);
+        root.Children.Add(_remoteNotifyChk);
+        root.Children.Add(_bindingNotifyChk);
+        root.Children.Add(_fileNotifyChk);
+        root.Children.Add(new TextBlock
+        {
+            Text = "关闭某类开关后，插件不再发送该类提醒（不影响功能本身，例如下发的文件仍会保存到桌面）。关闭总开关则三类提醒全部静默。也可在 ClassIsland【提醒】设置中按渠道调整时长与语音。设置随「保存设置」生效。",
+            Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 2, 0, 0)
+        });
 
         // ---- 操作按钮 ----
         var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new global::Avalonia.Thickness(0, 12, 0, 4) };
@@ -376,6 +416,10 @@ public class ConnectorSettingsPage : SettingsPageBase
         }
         _config.DeviceName = string.IsNullOrWhiteSpace(nameInput.Text) ? Environment.MachineName : nameInput.Text.Trim();
         _config.HeartbeatSeconds = hb;
+        _config.NotificationsEnabled = _notifyAllChk.IsChecked == true;
+        _config.RemoteNotificationEnabled = _remoteNotifyChk.IsChecked == true;
+        _config.BindingNotificationEnabled = _bindingNotifyChk.IsChecked == true;
+        _config.FileNotificationEnabled = _fileNotifyChk.IsChecked == true;
         _config.Save();
         _status.Foreground = Brushes.Green;
         _status.Text = "设置已保存。" + (reRegister ? "正在重新注册……" : "");

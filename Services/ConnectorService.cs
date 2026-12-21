@@ -150,9 +150,10 @@ public class ConnectorService : BackgroundService
         }
     }
 
-    /// <summary>默认内部提示走「账号绑定」渠道。网页远程通知与文件送达各有独立渠道。</summary>
+    /// <summary>默认内部提示走「账号绑定」渠道。受总开关与绑定提醒开关控制。</summary>
     private async Task NotifyAsync(string title, string body)
     {
+        if (!_config.NotificationsEnabled || !_config.BindingNotificationEnabled) return;
         try { await ShowNotificationAsync<BindingNotificationProvider>(title, body, 10, false); } catch { }
     }
 
@@ -277,7 +278,10 @@ public class ConnectorService : BackgroundService
                     if (i > 999) throw new InvalidOperationException("桌面同名文件过多");
                 }
                 File.WriteAllBytes(target, bytes);
-                try { await ShowNotificationAsync<FileTransferNotificationProvider>("文件已送达桌面", $"已保存：{Path.GetFileName(target)}（{bytes.Length / 1024} KB）", 10, false); } catch { }
+                if (_config.NotificationsEnabled && _config.FileNotificationEnabled)
+                {
+                    try { await ShowNotificationAsync<FileTransferNotificationProvider>("文件已送达桌面", $"已保存：{Path.GetFileName(target)}（{bytes.Length / 1024} KB）", 10, false); } catch { }
+                }
                 return $"已保存到桌面：{Path.GetFileName(target)}（{bytes.Length / 1024} KB）";
             }
             case "get-plan":
@@ -351,9 +355,10 @@ public class ConnectorService : BackgroundService
         await Dispatcher.UIThread.InvokeAsync(() => provider.ShowNotification(request));
     }
 
-    /// <summary>网页端远程下发的强调通知走「远程通知」渠道。</summary>
+    /// <summary>网页端远程下发的强调通知走「远程通知」渠道。受总开关与远程通知开关控制。</summary>
     private async Task ShowEmphasisNotificationAsync(string title, string body, int durationSeconds, bool speech)
     {
+        if (!_config.NotificationsEnabled || !_config.RemoteNotificationEnabled) return;
         await ShowNotificationAsync<ConnectorNotificationProvider>(title, body, durationSeconds, speech);
     }
 

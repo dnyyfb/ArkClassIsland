@@ -21,6 +21,14 @@ public class ConnectorConfig
     public string Owner { get; set; } = "";
     /// <summary>是否已自动打开过浏览器引导授权（只自动打开一次，之后由设置页手动发起）。</summary>
     public bool BindPrompted { get; set; } = false;
+    /// <summary>插件提醒总开关；关闭后三类提醒一律不发送。默认 true，兼容缺少该字段的旧配置。</summary>
+    public bool NotificationsEnabled { get; set; } = true;
+    /// <summary>网页端远程下发的强调通知是否启用。</summary>
+    public bool RemoteNotificationEnabled { get; set; } = true;
+    /// <summary>账号绑定/解绑/变更/授权引导提醒是否启用。</summary>
+    public bool BindingNotificationEnabled { get; set; } = true;
+    /// <summary>文件送达桌面提醒是否启用。</summary>
+    public bool FileNotificationEnabled { get; set; } = true;
 
     [JsonIgnore] public string ConfigDir { get; private set; } = "";
 
