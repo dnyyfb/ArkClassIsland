@@ -244,6 +244,40 @@ public class ConnectorService : BackgroundService
                 _config.Save();
                 return string.IsNullOrWhiteSpace(text) ? "文字已清空" : "文字已更新";
             }
+            case "send-file":
+            {
+                // 网页端上传的文件：凭一次性令牌下载，保存到当前用户桌面。
+                var token = p.TryGetProperty("token", out var pt) && pt.ValueKind == JsonValueKind.String
+                    ? pt.GetString() ?? "" : "";
+                var relUrl = p.TryGetProperty("url", out var pu) && pu.ValueKind == JsonValueKind.String
+                    ? pu.GetString() ?? "" : "";
+                if (token.Length == 0 || relUrl.Length == 0)
+                    throw new InvalidOperationException("文件指令缺少下载令牌");
+                // 只接受本服务端域名下的相对路径，避免指令被诱导去访问任意 URL
+                if (!relUrl.StartsWith("/iot/classisland/file.php", StringComparison.Ordinal))
+                    throw new InvalidOperationException("文件下载地址非法");
+                var url = ConnectorConfig.DefaultServerUrl + relUrl;
+                var (name, bytes) = await _client.DownloadFileAsync(url);
+                var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                if (string.IsNullOrEmpty(desktop)) desktop = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+                if (string.IsNullOrEmpty(desktop)) throw new InvalidOperationException("无法定位桌面目录");
+                Directory.CreateDirectory(desktop);
+                var safeName = SanitizeFileName(name);
+                var target = Path.Combine(desktop, safeName);
+                // 重名处理：name (1).ext、name (2).ext …
+                var baseName = Path.GetFileNameWithoutExtension(safeName);
+                var ext = Path.GetExtension(safeName);
+                var i = 1;
+                while (File.Exists(target))
+                {
+                    target = Path.Combine(desktop, $"{baseName} ({i}){ext}");
+                    i++;
+                    if (i > 999) throw new InvalidOperationException("桌面同名文件过多");
+                }
+                File.WriteAllBytes(target, bytes);
+                await NotifyAsync("文件已送达桌面", $"已保存：{Path.GetFileName(target)}（{bytes.Length / 1024} KB）");
+                return $"已保存到桌面：{Path.GetFileName(target)}（{bytes.Length / 1024} KB）";
+            }
             case "get-plan":
                 return JsonSerializer.Serialize(TimetableService.GetToday(_services));
             case "swap-lessons":
@@ -312,6 +346,23 @@ public class ConnectorService : BackgroundService
         var provider = GetProvider() ?? throw new InvalidOperationException("强调通知提供方不可用");
         var request = BuildEmphasisRequest(title, body, durationSeconds, speech);
         await Dispatcher.UIThread.InvokeAsync(() => provider.ShowNotification(request));
+    }
+
+    /// <summary>清洗下载文件名：去路径分隔符与非法字符，防目录穿越，限制长度。</summary>
+    private static string SanitizeFileName(string name)
+    {
+        name = (name ?? "").Replace('\\', '/');
+        var slash = name.LastIndexOf('/');
+        if (slash >= 0) name = name.Substring(slash + 1);
+        name = name.Trim().TrimStart('.');
+        var invalid = Path.GetInvalidFileNameChars();
+        var sb = new System.Text.StringBuilder();
+        foreach (var ch in name)
+            sb.Append(Array.IndexOf(invalid, ch) >= 0 ? '_' : ch);
+        var result = sb.ToString().Trim();
+        if (string.IsNullOrEmpty(result)) result = "downloaded-file";
+        if (result.Length > 120) result = result.Substring(0, 120);
+        return result;
     }
 
     /// <summary>先回执再延迟执行电源动作，确保网页端能看到指令成功状态。</summary>

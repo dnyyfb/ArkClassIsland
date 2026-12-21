@@ -97,6 +97,38 @@ public class ServerClient
         await PostAsync("ack", new { deviceId = _config.DeviceId, token = _config.Token, commandId, ok, result });
     }
 
+    /// <summary>下载方舟端下发的文件（凭一次性令牌）。返回 (文件名字节解码后的名称, 内容)。</summary>
+    public async Task<(string Name, byte[] Bytes)> DownloadFileAsync(string url, int maxBytes = 104857600)
+    {
+        using var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+        resp.EnsureSuccessStatusCode();
+        // 文件名：优先 X-Ark-File-Name（rawurlencode），其次 Content-Disposition
+        var name = "";
+        if (resp.Headers.TryGetValues("X-Ark-File-Name", out var arkNames))
+        {
+            var raw = arkNames.FirstOrDefault() ?? "";
+            try { name = Uri.UnescapeDataString(raw); } catch { name = raw; }
+        }
+        if (string.IsNullOrEmpty(name))
+        {
+            var cd = resp.Content.Headers.ContentDisposition?.FileNameStar
+                     ?? resp.Content.Headers.ContentDisposition?.FileName ?? "";
+            name = cd.Trim('"');
+        }
+        if (string.IsNullOrEmpty(name)) name = "downloaded-file";
+        var limit = Math.Max(1, maxBytes);
+        using var ms = new MemoryStream();
+        using var stream = await resp.Content.ReadAsStreamAsync();
+        var buf = new byte[81920];
+        int read;
+        while ((read = await stream.ReadAsync(buf, 0, buf.Length)) > 0)
+        {
+            if (ms.Length + read > limit) throw new InvalidOperationException("文件超过 100 MB 上限");
+            await ms.WriteAsync(buf, 0, read);
+        }
+        return (name, ms.ToArray());
+    }
+
     /// <summary>上传一张截图（PNG 字节），返回服务端截图 ID；失败抛异常。</summary>
     public async Task<long> UploadScreenshotAsync(byte[] png)
     {
