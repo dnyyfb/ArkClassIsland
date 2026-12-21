@@ -20,8 +20,10 @@ public class Plugin : PluginBase
         services.AddSingleton<SettingsBridge>();
         // 后台轮询服务：心跳/性能上报/指令执行
         services.AddHostedService<ConnectorService>();
-        // 强调通知提供方（可在 ClassIsland 提醒设置中查看与开关）
-        services.AddNotificationProvider<ConnectorNotificationProvider>();
+        // 通知提供方（拆分为独立提醒渠道，可在 ClassIsland 提醒设置中分别开关）
+        services.AddNotificationProvider<ConnectorNotificationProvider>();   // 网页端远程通知
+        services.AddNotificationProvider<BindingNotificationProvider>();      // 账号绑定提示
+        services.AddNotificationProvider<FileTransferNotificationProvider>(); // 文件送达提示
         // 插件 GUI 设置页（设备信息 / 连接状态 / 配置编辑）
         services.AddSettingsPage<ConnectorSettingsPage>();
         // 主界面文字组件（内容由方舟端「文字组件」页下发）

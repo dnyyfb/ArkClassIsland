@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using ClassIsland.Core;
+using ClassIsland.Core.Abstractions.Services.NotificationProviders;
 using ClassIsland.Core.Models.Notification;
 using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,9 +39,9 @@ public class ConnectorService : BackgroundService
         _services = services;
     }
 
-    /// <summary>延迟解析通知提供方（避免与 IHostedService 启动序列产生循环依赖）。</summary>
-    private ConnectorNotificationProvider? GetProvider() =>
-        _services.GetServices<IHostedService>().OfType<ConnectorNotificationProvider>().FirstOrDefault();
+    /// <summary>延迟解析指定类型的通知提供方（避免与 IHostedService 启动序列产生循环依赖）。</summary>
+    private T? GetProvider<T>() where T : NotificationProviderBase =>
+        _services.GetServices<IHostedService>().OfType<T>().FirstOrDefault();
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -149,9 +150,10 @@ public class ConnectorService : BackgroundService
         }
     }
 
+    /// <summary>默认内部提示走「账号绑定」渠道。网页远程通知与文件送达各有独立渠道。</summary>
     private async Task NotifyAsync(string title, string body)
     {
-        try { await ShowEmphasisNotificationAsync(title, body, 10, false); } catch { }
+        try { await ShowNotificationAsync<BindingNotificationProvider>(title, body, 10, false); } catch { }
     }
 
     private async Task HandleCommandsAsync(JsonElement resp)
@@ -275,7 +277,7 @@ public class ConnectorService : BackgroundService
                     if (i > 999) throw new InvalidOperationException("桌面同名文件过多");
                 }
                 File.WriteAllBytes(target, bytes);
-                await NotifyAsync("文件已送达桌面", $"已保存：{Path.GetFileName(target)}（{bytes.Length / 1024} KB）");
+                try { await ShowNotificationAsync<FileTransferNotificationProvider>("文件已送达桌面", $"已保存：{Path.GetFileName(target)}（{bytes.Length / 1024} KB）", 10, false); } catch { }
                 return $"已保存到桌面：{Path.GetFileName(target)}（{bytes.Length / 1024} KB）";
             }
             case "get-plan":
@@ -340,12 +342,19 @@ public class ConnectorService : BackgroundService
         }
     }
 
-    /// <summary>在 ClassIsland 主界面弹出强调通知（经已注册的提供方发送）。</summary>
-    private async Task ShowEmphasisNotificationAsync(string title, string body, int durationSeconds, bool speech)
+    /// <summary>经指定提醒渠道在 ClassIsland 主界面弹出强调通知。</summary>
+    private async Task ShowNotificationAsync<T>(string title, string body, int durationSeconds, bool speech)
+        where T : NotificationProviderBase
     {
-        var provider = GetProvider() ?? throw new InvalidOperationException("强调通知提供方不可用");
+        var provider = GetProvider<T>() ?? throw new InvalidOperationException("提醒渠道不可用：" + typeof(T).Name);
         var request = BuildEmphasisRequest(title, body, durationSeconds, speech);
         await Dispatcher.UIThread.InvokeAsync(() => provider.ShowNotification(request));
+    }
+
+    /// <summary>网页端远程下发的强调通知走「远程通知」渠道。</summary>
+    private async Task ShowEmphasisNotificationAsync(string title, string body, int durationSeconds, bool speech)
+    {
+        await ShowNotificationAsync<ConnectorNotificationProvider>(title, body, durationSeconds, speech);
     }
 
     /// <summary>清洗下载文件名：去路径分隔符与非法字符，防目录穿越，限制长度。</summary>
