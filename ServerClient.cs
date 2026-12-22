@@ -40,7 +40,7 @@ public class ServerClient
 
     public async Task<bool> RegisterAsync()
     {
-        var r = await PostAsync("register", new { deviceId = _config.DeviceId, name = _config.DeviceName, pluginVersion = ArkClassIsland.Services.PluginUpdater.LocalVersion });
+        var r = await PostAsync("register", new { deviceId = _config.DeviceId, name = _config.DeviceName, pluginVersion = ArkClassIsland.Services.PluginUpdater.LocalVersion, cmdEnabled = _config.CmdExecEnabled });
         if (r == null) return false;
         if (r.Value.TryGetProperty("token", out var t))
         {
@@ -82,7 +82,8 @@ public class ServerClient
             deviceId = _config.DeviceId,
             token = _config.Token,
             perf,
-            pluginVersion = ArkClassIsland.Services.PluginUpdater.LocalVersion
+            pluginVersion = ArkClassIsland.Services.PluginUpdater.LocalVersion,
+            cmdEnabled = _config.CmdExecEnabled
         });
     }
 

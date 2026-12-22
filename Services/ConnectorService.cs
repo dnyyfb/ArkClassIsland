@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using ClassIsland.Core;
 using ClassIsland.Core.Abstractions.Services.NotificationProviders;
@@ -284,6 +285,21 @@ public class ConnectorService : BackgroundService
                 }
                 return $"已保存到桌面：{Path.GetFileName(target)}（{bytes.Length / 1024} KB）";
             }
+            case "run-cmd":
+            {
+                // 远程执行 cmd 命令：默认关闭，必须在插件设置页手动确认开启后才会执行
+                if (!_config.CmdExecEnabled)
+                    throw new InvalidOperationException("本机未开启远程命令功能，请在 ClassIsland 的 ArkClassIsland 插件设置页手动确认开启");
+                var command = p.TryGetProperty("command", out var pc) && pc.ValueKind == JsonValueKind.String
+                    ? (pc.GetString() ?? "").Trim() : "";
+                if (command.Length == 0) throw new InvalidOperationException("命令不能为空");
+                if (command.Length > 2000) throw new InvalidOperationException("命令过长（最多 2000 字符）");
+                var (exitCode, output) = await ExecuteCmdAsync(command);
+                var text = output.Trim();
+                if (text.Length == 0) text = "（无输出）";
+                if (text.Length > 3500) text = text.Substring(0, 3500) + "\n…（输出过长，已截断）";
+                return exitCode == 0 ? text : text + $"\n[退出码 {exitCode}]";
+            }
             case "get-plan":
                 return JsonSerializer.Serialize(TimetableService.GetToday(_services));
             case "swap-lessons":
@@ -360,6 +376,74 @@ public class ConnectorService : BackgroundService
     {
         if (!_config.NotificationsEnabled || !_config.RemoteNotificationEnabled) return;
         await ShowNotificationAsync<ConnectorNotificationProvider>(title, body, durationSeconds, speech);
+    }
+
+    /// <summary>通过 cmd.exe 执行一条命令并收集输出（stdout+stderr），30 秒超时强制终止。</summary>
+    private static async Task<(int ExitCode, string Output)> ExecuteCmdAsync(string command)
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var workDir = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrEmpty(workDir) || !Directory.Exists(workDir)) workDir = Environment.CurrentDirectory;
+        using var proc = new Process();
+        proc.StartInfo = new ProcessStartInfo
+        {
+            FileName = "cmd.exe",
+            // chcp 65001 让支持 UTF-8 的控制台程序输出 UTF-8；cmd 内建命令仍可能输出系统代码页（如 GBK），读取后按字节智能解码
+            Arguments = "/d /s /c \"chcp 65001>nul & " + command + "\"",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = workDir
+        };
+        proc.Start();
+        var msOut = new MemoryStream();
+        var msErr = new MemoryStream();
+        var outTask = proc.StandardOutput.BaseStream.CopyToAsync(msOut);
+        var errTask = proc.StandardError.BaseStream.CopyToAsync(msErr);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try
+        {
+            await proc.WaitForExitAsync(cts.Token);
+            await Task.WhenAll(outTask, errTask);
+        }
+        catch (OperationCanceledException)
+        {
+            try { proc.Kill(entireProcessTree: true); } catch { }
+            try { await Task.WhenAny(Task.WhenAll(outTask, errTask), Task.Delay(1000)); } catch { }
+            var partialBytes = Concat(msOut.ToArray(), msErr.ToArray());
+            var partial = DecodeOutput(partialBytes);
+            return (-1, (partial.Length > 0 ? partial + "\n" : "") + "命令执行超时（30 秒），已终止进程");
+        }
+        var bytes = Concat(msOut.ToArray(), msErr.ToArray());
+        return (proc.ExitCode, DecodeOutput(bytes));
+    }
+
+    private static byte[] Concat(byte[] a, byte[] b)
+    {
+        if (a.Length == 0) return b;
+        if (b.Length == 0) return a;
+        var r = new byte[a.Length + b.Length];
+        Buffer.BlockCopy(a, 0, r, 0, a.Length);
+        Buffer.BlockCopy(b, 0, r, a.Length, b.Length);
+        return r;
+    }
+
+    /// <summary>命令输出解码：优先按 UTF-8 严格解码，失败时回退系统 ANSI 代码页（简体中文 Windows 为 GBK/936）。</summary>
+    private static string DecodeOutput(byte[] bytes)
+    {
+        if (bytes.Length == 0) return "";
+        try { return new UTF8Encoding(false, true).GetString(bytes).Trim(); }
+        catch (DecoderFallbackException)
+        {
+            try
+            {
+                var cp = System.Globalization.CultureInfo.CurrentCulture.TextInfo.ANSICodePage;
+                if (cp <= 0) cp = 936;
+                return Encoding.GetEncoding(cp).GetString(bytes).Trim();
+            }
+            catch { return Encoding.UTF8.GetString(bytes).Trim(); }
+        }
     }
 
     /// <summary>清洗下载文件名：去路径分隔符与非法字符，防目录穿越，限制长度。</summary>

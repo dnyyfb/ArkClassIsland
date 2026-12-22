@@ -38,6 +38,8 @@ public class ConnectorSettingsPage : SettingsPageBase
     private readonly CheckBox _remoteNotifyChk;
     private readonly CheckBox _bindingNotifyChk;
     private readonly CheckBox _fileNotifyChk;
+    private readonly CheckBox _cmdEnableChk;
+    private readonly CheckBox _cmdConfirmChk;
 
     public ConnectorSettingsPage(ConnectorConfig config, IServiceProvider services)
     {
@@ -123,6 +125,28 @@ public class ConnectorSettingsPage : SettingsPageBase
         root.Children.Add(new TextBlock
         {
             Text = "关闭某类开关后，插件不再发送该类提醒（不影响功能本身，例如下发的文件仍会保存到桌面）。关闭总开关则三类提醒全部静默。也可在 ClassIsland【提醒】设置中按渠道调整时长与语音。设置随「保存设置」生效。",
+            Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 2, 0, 0)
+        });
+
+        // ---- 远程命令（默认关闭：更新或新装后需手动确认开启） ----
+        root.Children.Add(SectionTitle("远程命令（默认关闭）"));
+        _cmdEnableChk = new CheckBox
+        {
+            Content = "允许网页端在本机执行 cmd 命令（高风险）",
+            IsChecked = _config.CmdExecEnabled,
+            Margin = new global::Avalonia.Thickness(0, 0, 0, 2)
+        };
+        _cmdConfirmChk = new CheckBox
+        {
+            Content = "我已了解风险：网页端账号被他人登录后可直接在这台电脑上执行任意命令",
+            IsChecked = _config.CmdExecEnabled,
+            Margin = new global::Avalonia.Thickness(18, 0, 0, 2)
+        };
+        root.Children.Add(_cmdEnableChk);
+        root.Children.Add(_cmdConfirmChk);
+        root.Children.Add(new TextBlock
+        {
+            Text = "该功能默认关闭：更新或新装插件后，必须在此手动勾选两项并保存，网页端才会出现「远程命令」页。关闭后网页端不显示命令功能，插件也会拒绝执行。命令以当前登录用户权限通过 cmd.exe 执行，请仅在可信环境下开启，并强烈建议先在方舟智慧服务开启两步验证（账号安全设置）。",
             Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 2, 0, 0)
         });
 
@@ -414,12 +438,20 @@ public class ConnectorSettingsPage : SettingsPageBase
             _status.Text = "心跳间隔须为 2-60 之间的整数。";
             return;
         }
+        var wantCmd = _cmdEnableChk.IsChecked == true;
+        if (wantCmd && _cmdConfirmChk.IsChecked != true)
+        {
+            _status.Foreground = Brushes.OrangeRed;
+            _status.Text = "开启远程命令前，请先勾选「我已了解风险」确认项。";
+            return;
+        }
         _config.DeviceName = string.IsNullOrWhiteSpace(nameInput.Text) ? Environment.MachineName : nameInput.Text.Trim();
         _config.HeartbeatSeconds = hb;
         _config.NotificationsEnabled = _notifyAllChk.IsChecked == true;
         _config.RemoteNotificationEnabled = _remoteNotifyChk.IsChecked == true;
         _config.BindingNotificationEnabled = _bindingNotifyChk.IsChecked == true;
         _config.FileNotificationEnabled = _fileNotifyChk.IsChecked == true;
+        _config.CmdExecEnabled = wantCmd;
         _config.Save();
         _status.Foreground = Brushes.Green;
         _status.Text = "设置已保存。" + (reRegister ? "正在重新注册……" : "");

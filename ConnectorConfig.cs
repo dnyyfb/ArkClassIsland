@@ -29,6 +29,8 @@ public class ConnectorConfig
     public bool BindingNotificationEnabled { get; set; } = true;
     /// <summary>文件送达桌面提醒是否启用。</summary>
     public bool FileNotificationEnabled { get; set; } = true;
+    /// <summary>是否允许网页端远程执行 cmd 命令。默认 false：新装或更新插件后必须在设置页手动确认开启。</summary>
+    public bool CmdExecEnabled { get; set; } = false;
 
     [JsonIgnore] public string ConfigDir { get; private set; } = "";
 
