@@ -13,6 +13,7 @@ using ClassIsland.Core.Abstractions.Controls;
 using ClassIsland.Core.Attributes;
 using ClassIsland.Core.Enums.SettingsWindow;
 using ClassIsland.Core.Models.Notification;
+using FluentAvalonia.UI.Controls;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using ArkClassIsland.Services;
@@ -21,228 +22,108 @@ namespace ArkClassIsland;
 
 /// <summary>
 /// 插件 GUI 设置页（ClassIsland 2.x / Avalonia，纯 C# 构建 UI）。
-/// 展示当前设备信息与连接状态，可编辑配置、重新注册、发送测试通知。
-/// 图标为 Fluent System Icons 字形（齿轮 Setting）。
+/// 采用 FluentAvalonia 的 SettingsExpander 卡片与开关，展示连接状态、账号绑定、设备信息、
+/// 通知开关、提醒文案自定义与安全功能开关。
 /// </summary>
 [SettingsPageInfo("arkclassisland", "ArkClassIsland", "", "", SettingsPageCategory.External)]
 public class ConnectorSettingsPage : SettingsPageBase
 {
     private readonly ConnectorConfig _config;
     private readonly IServiceProvider _services;
-    private readonly TextBlock _status;
-    private readonly TextBlock _hbText;
-    private readonly TextBlock _regText;
-    private readonly TextBlock _errText;
-    private readonly TextBlock _bindText;
-    private readonly CheckBox _notifyAllChk;
-    private readonly CheckBox _remoteNotifyChk;
-    private readonly CheckBox _bindingNotifyChk;
-    private readonly CheckBox _fileNotifyChk;
-    private readonly CheckBox _cameraNotifyChk;
-    private readonly CheckBox _cmdEnableChk;
-    private readonly CheckBox _cmdConfirmChk;
-    private readonly CheckBox _cameraEnableChk;
-    private readonly CheckBox _cameraConfirmChk;
-    private readonly TextBox _fileNotifyTitleBox;
-    private readonly TextBox _fileNotifyBodyBox;
-    private readonly TextBox _fileNotifyDurBox;
-    private readonly TextBox _cameraNotifyTitleBox;
-    private readonly TextBox _cameraNotifyBodyBox;
-    private readonly TextBox _cameraNotifyDurBox;
+
+    private TextBlock _status = null!;
+    private Border _regPill = null!;
+    private TextBlock _regText = null!;
+    private TextBlock _hbText = null!;
+    private TextBlock _errText = null!;
+    private SettingsExpander _bindCard = null!;
+    private Border _bindPill = null!;
+    private TextBlock _bindPillText = null!;
+
+    private ToggleSwitch _notifyAllSw = null!;
+    private ToggleSwitch _remoteNotifySw = null!;
+    private ToggleSwitch _bindingNotifySw = null!;
+    private ToggleSwitch _fileNotifySw = null!;
+    private ToggleSwitch _cameraNotifySw = null!;
+
+    private TextBox _fileNotifyTitleBox = null!;
+    private TextBox _fileNotifyBodyBox = null!;
+    private TextBox _fileNotifyDurBox = null!;
+    private TextBox _cameraNotifyTitleBox = null!;
+    private TextBox _cameraNotifyBodyBox = null!;
+    private TextBox _cameraNotifyDurBox = null!;
+
+    private ToggleSwitch _cmdEnableSw = null!;
+    private CheckBox _cmdConfirmChk = null!;
+    private SettingsExpander _cmdConfirmCard = null!;
+    private ToggleSwitch _cameraEnableSw = null!;
+    private CheckBox _cameraConfirmChk = null!;
+    private SettingsExpander _cameraConfirmCard = null!;
 
     public ConnectorSettingsPage(ConnectorConfig config, IServiceProvider services)
     {
         _config = config;
         _services = services;
 
-        var root = new StackPanel { Margin = new global::Avalonia.Thickness(4), Spacing = 8 };
+        var root = new StackPanel { Spacing = 8 };
 
         root.Children.Add(BuildHeader());
         root.Children.Add(BuildBetaNotice());
 
-        // ---- 连接状态 ----
-        root.Children.Add(SectionTitle("连接状态"));
-        _regText = new TextBlock { Text = "方舟智慧服务注册状态：" + (ConnectorService.IsRegistered ? "已注册" : "未注册 / 连接中") };
-        _hbText = new TextBlock { Text = "最近心跳：" + (ConnectorService.LastHeartbeatOkUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "尚未成功") };
-        _errText = new TextBlock { Text = "最后错误：" + ConnectorService.LastError, Foreground = Brushes.OrangeRed, TextWrapping = TextWrapping.Wrap };
-        root.Children.Add(_regText);
-        root.Children.Add(_hbText);
-        root.Children.Add(_errText);
-        root.Children.Add(BuildAdminLinkRow());
+        root.Children.Add(SectionHeading("连接与账号"));
+        root.Children.Add(BuildConnectionRows());
+        root.Children.Add(BuildBindingRows());
 
-        // ---- 账号绑定（OAuth） ----
-        root.Children.Add(SectionTitle("账号绑定"));
-        _bindText = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        root.Children.Add(_bindText);
-        var bindPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new global::Avalonia.Thickness(0, 6, 0, 0) };
-        var bindBtn = new Button { Content = "打开浏览器完成授权", Padding = new global::Avalonia.Thickness(16, 8) };
-        var checkBtn = new Button { Content = "我已授权，检测状态", Padding = new global::Avalonia.Thickness(16, 8) };
-        bindPanel.Children.Add(bindBtn);
-        bindPanel.Children.Add(checkBtn);
-        root.Children.Add(bindPanel);
-        root.Children.Add(new TextBlock
-        {
-            Text = "首次启用必须完成授权：设备会绑定到你在幻菌科技智舟通行证（账号）中授权的账号。未绑定智舟通行证账号时，设备不能接收网页端下发的任何指令。",
-            Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 4, 0, 0)
-        });
-        RefreshBindText();
+        root.Children.Add(SectionHeading("设备信息"));
+        root.Children.Add(BuildDeviceInfoRows());
 
-        // ---- 设备信息 ----
-        root.Children.Add(SectionTitle("设备信息"));
-        root.Children.Add(LabeledReadOnly("设备 ID（绑定凭据，勿泄露）", _config.DeviceId));
-        root.Children.Add(LabeledReadOnly("电脑名", Environment.MachineName));
-        root.Children.Add(LabeledReadOnly("插件版本", PluginVersion + "（ClassIsland 2.x / SDK 2.1.0.1）"));
-        root.Children.Add(LabeledReadOnly("ClassIsland 版本", AppBase.AppVersion));
+        root.Children.Add(SectionHeading("连接配置"));
+        root.Children.Add(BuildConnectionConfigRows(out var nameInput, out var hbInput));
 
-        // ---- 配置 ----
-        root.Children.Add(SectionTitle("连接配置"));
-        var nameBox = LabeledInput("设备名称（显示在网页设备列表）", _config.DeviceName, out var nameInput);
-        var hbBox = LabeledInput("心跳间隔（秒，2-60）", _config.HeartbeatSeconds.ToString(), out var hbInput);
-        root.Children.Add(nameBox);
-        root.Children.Add(hbBox);
+        root.Children.Add(SectionHeading("通知设置"));
+        root.Children.Add(BuildNotificationRows());
 
-        // ---- 通知设置 ----
-        root.Children.Add(SectionTitle("通知设置"));
-        _notifyAllChk = new CheckBox
-        {
-            Content = "启用 ArkClassIsland 提醒（总开关）",
-            IsChecked = _config.NotificationsEnabled,
-            Margin = new global::Avalonia.Thickness(0, 0, 0, 2)
-        };
-        _remoteNotifyChk = new CheckBox
-        {
-            Content = "远程通知 — 网页端下发的强调通知",
-            IsChecked = _config.RemoteNotificationEnabled,
-            Margin = new global::Avalonia.Thickness(18, 0, 0, 2)
-        };
-        _bindingNotifyChk = new CheckBox
-        {
-            Content = "绑定提醒 — 绑定成功 / 解绑 / 账号变更 / 授权引导",
-            IsChecked = _config.BindingNotificationEnabled,
-            Margin = new global::Avalonia.Thickness(18, 0, 0, 2)
-        };
-        _fileNotifyChk = new CheckBox
-        {
-            Content = "文件送达 — 文件已保存到桌面",
-            IsChecked = _config.FileNotificationEnabled,
-            Margin = new global::Avalonia.Thickness(18, 0, 0, 2)
-        };
-        _cameraNotifyChk = new CheckBox
-        {
-            Content = "抓拍提示 — 已抓拍照片（默认关闭）",
-            IsChecked = _config.CameraNotificationEnabled,
-            Margin = new global::Avalonia.Thickness(18, 0, 0, 2)
-        };
-        root.Children.Add(_notifyAllChk);
-        root.Children.Add(_remoteNotifyChk);
-        root.Children.Add(_bindingNotifyChk);
-        root.Children.Add(_fileNotifyChk);
-        root.Children.Add(_cameraNotifyChk);
-        root.Children.Add(new TextBlock
-        {
-            Text = "关闭某类开关后，插件不再发送该类提醒（不影响功能本身，例如下发的文件仍会保存到桌面）。关闭总开关则全部提醒静默。文件送达与抓拍提示的标题、正文和显示时长可在下方「提醒文案自定义」中修改。记得点击「保存设置」生效。",
-            Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 2, 0, 0)
-        });
+        root.Children.Add(SectionHeading("提醒文案自定义（文件送达 / 抓拍提示）"));
+        root.Children.Add(BuildNotifyTemplateRows());
 
-        // ---- 提醒文案自定义（文件送达 / 抓拍提示） ----
-        root.Children.Add(SectionTitle("提醒文案自定义（文件送达 / 抓拍提示）"));
-        _fileNotifyTitleBox = NewNotifyBox(_config.FileNotifyTitle);
-        _fileNotifyBodyBox = NewNotifyBox(_config.FileNotifyBody);
-        _fileNotifyDurBox = NewNotifyBox(_config.FileNotifyDurationSeconds.ToString());
-        _cameraNotifyTitleBox = NewNotifyBox(_config.CameraNotifyTitle);
-        _cameraNotifyBodyBox = NewNotifyBox(_config.CameraNotifyBody);
-        _cameraNotifyDurBox = NewNotifyBox(_config.CameraNotifyDurationSeconds.ToString());
-        root.Children.Add(LabeledControl("文件送达提醒 — 标题（留空则使用默认文案）", _fileNotifyTitleBox));
-        root.Children.Add(LabeledControl("文件送达提醒 — 正文（占位符：{filename} 文件名，{size} 大小 KB；留空则使用默认文案）", _fileNotifyBodyBox));
-        root.Children.Add(LabeledControl("文件送达提醒 — 显示时长（秒，1-300；留空则默认 10 秒）", _fileNotifyDurBox));
-        root.Children.Add(LabeledControl("抓拍提示 — 标题（留空则使用默认文案）", _cameraNotifyTitleBox));
-        root.Children.Add(LabeledControl("抓拍提示 — 正文（占位符：{id} 照片编号，{size} 大小 KB；留空则使用默认文案）", _cameraNotifyBodyBox));
-        root.Children.Add(LabeledControl("抓拍提示 — 显示时长（秒，1-300；留空则默认 10 秒）", _cameraNotifyDurBox));
-        root.Children.Add(new TextBlock
-        {
-            Text = "以上文案与时长仅保存在本机 config.json，修改后点「保存设置」生效。文件送达默认：标题「" + ConnectorConfig.DefaultFileNotifyTitle + "」，正文「" + ConnectorConfig.DefaultFileNotifyBody + "」；抓拍提示默认：标题「" + ConnectorConfig.DefaultCameraNotifyTitle + "」，正文「" + ConnectorConfig.DefaultCameraNotifyBody + "」。",
-            Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 2, 0, 0)
-        });
-
-        // ---- 远程命令（默认关闭：更新或新装后需手动确认开启） ----
-        root.Children.Add(SectionTitle("远程命令（默认关闭）"));
-        _cmdEnableChk = new CheckBox
-        {
-            Content = "允许网页端在本机执行 cmd 命令（高风险）",
-            IsChecked = _config.CmdExecEnabled,
-            Margin = new global::Avalonia.Thickness(0, 0, 0, 2)
-        };
-        _cmdConfirmChk = new CheckBox
-        {
-            Content = "我已了解风险：方舟智慧服务被他人登录后可直接在这台电脑上执行任意命令",
-            IsChecked = _config.CmdExecEnabled,
-            Margin = new global::Avalonia.Thickness(18, 0, 0, 2)
-        };
-        root.Children.Add(_cmdEnableChk);
-        root.Children.Add(_cmdConfirmChk);
-        root.Children.Add(new TextBlock
-        {
-            Text = "该功能默认关闭。必须在此手动勾选两项并保存，网页端才可使用「远程命令」页。关闭后网页端不显示命令功能，插件也会拒绝执行。命令以当前登录用户权限通过 cmd.exe 执行，请仅在可信环境下开启，并强烈建议先在方舟智慧服务开启两步验证（账号安全设置）。",
-            Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 2, 0, 0)
-        });
-
-        // ---- 摄像头抓拍（默认关闭：更新或新装后需手动确认开启） ----
-        root.Children.Add(SectionTitle("摄像头抓拍（默认关闭）"));
-        _cameraEnableChk = new CheckBox
-        {
-            Content = "允许网页端调用本机摄像头抓拍照片（涉及隐私）",
-            IsChecked = _config.CameraEnabled,
-            Margin = new global::Avalonia.Thickness(0, 0, 0, 2)
-        };
-        _cameraConfirmChk = new CheckBox
-        {
-            Content = "我已了解风险：摄像头可能拍到他人与周围环境，方舟智慧服务被他人登录后也可发起抓拍",
-            IsChecked = _config.CameraEnabled,
-            Margin = new global::Avalonia.Thickness(18, 0, 0, 2)
-        };
-        root.Children.Add(_cameraEnableChk);
-        root.Children.Add(_cameraConfirmChk);
-        root.Children.Add(new TextBlock
-        {
-            Text = "该功能默认关闭，必须在此手动勾选两项并保存，网页端才可使用「摄像头抓拍」页。每次抓拍仅在你点击网页端「立即抓拍」后调用默认摄像头拍一张照片并上传，不会随心跳或定时自动抓拍。抓拍成功后的提醒默认关闭，可在上方「通知设置」中开启「抓拍提示」。请在符合学校规定的前提下使用，勿在私密场所或与教学管理无关的场景开启。",
-            Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 2, 0, 0)
-        });
+        root.Children.Add(SectionHeading("安全功能"));
+        root.Children.Add(BuildSecurityRows());
 
         // ---- 操作按钮 ----
-        var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new global::Avalonia.Thickness(0, 12, 0, 4) };
-        var saveBtn = new Button { Content = "保存设置", Padding = new global::Avalonia.Thickness(16, 8) };
-        var regBtn = new Button { Content = "保存并重新注册", Padding = new global::Avalonia.Thickness(16, 8) };
-        var testBtn = new Button { Content = "发送测试通知", Padding = new global::Avalonia.Thickness(16, 8) };
+        var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(2, 10, 0, 0) };
+        var saveBtn = new Button
+        {
+            Content = "保存设置", Padding = new Thickness(18, 8),
+            Background = Res("AccentFillColorDefaultBrush", "#0A59F7"),
+            Foreground = Brushes.White, BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(6),
+            Cursor = new Cursor(StandardCursorType.Hand)
+        };
+        var regBtn = new Button { Content = "保存并重新注册", Padding = new Thickness(16, 8), CornerRadius = new CornerRadius(6) };
+        var testBtn = new Button { Content = "发送测试通知", Padding = new Thickness(16, 8), CornerRadius = new CornerRadius(6) };
         btnPanel.Children.Add(saveBtn);
         btnPanel.Children.Add(regBtn);
         btnPanel.Children.Add(testBtn);
         root.Children.Add(btnPanel);
 
-        _status = new TextBlock { Text = "", Foreground = Brushes.Green, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 4, 0, 0) };
+        _status = new TextBlock { Text = "", Foreground = Brushes.Green, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 2, 0, 0) };
         root.Children.Add(_status);
         root.Children.Add(new TextBlock
         {
-            Text = "提示：设备 ID 与令牌保存在插件配置目录 config.json。设备名称与心跳间隔随下一次心跳生效。",
-            Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 12, 0, 0)
+            Text = "设备 ID 与令牌保存在插件配置目录 config.json；设备名称与心跳间隔随下一次心跳生效。",
+            Foreground = Res("TextFillColorSecondaryBrush", "#7A8599"), FontSize = 12, TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(2, 6, 0, 4)
         });
 
         Content = new ScrollViewer
         {
-            Background = new SolidColorBrush(Color.Parse("#F5F7FB")),
-            Content = new Border
-            {
-                Background = new SolidColorBrush(Color.Parse("#F5F7FB")),
-                Padding = new global::Avalonia.Thickness(18),
-                Child = root
-            },
+            Background = Brushes.Transparent,
+            Content = new Border { Padding = new Thickness(20, 16, 20, 24), Child = root },
             VerticalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
         };
 
         saveBtn.Click += (_, _) => SaveOnly(nameInput, hbInput, false);
         regBtn.Click += async (_, _) => SaveOnly(nameInput, hbInput, true);
         testBtn.Click += async (_, _) => await SendTestNotification();
-        bindBtn.Click += async (_, _) => await StartBinding();
-        checkBtn.Click += async (_, _) => await CheckBinding();
     }
 
     private const string AdminUrl = ConnectorConfig.DefaultServerUrl + "/iot/classisland/";
@@ -267,14 +148,100 @@ public class ConnectorSettingsPage : SettingsPageBase
         }
     }
 
-    /// <summary>页头：图标 + 标题/版本 + 副标题 + 右侧快捷图标按钮。</summary>
+    /// <summary>读取当前主题资源，取不到时回退到浅色配色的固定值。</summary>
+    private static IBrush Res(string key, string fallback)
+    {
+        try
+        {
+            if (global::Avalonia.Application.Current is { } app && app.TryFindResource(key, out var value) && value is IBrush brush)
+                return brush;
+        }
+        catch { }
+        return new SolidColorBrush(Color.Parse(fallback));
+    }
+
+    private static TextBlock SectionHeading(string text) => new()
+    {
+        Text = text,
+        FontSize = 13,
+        FontWeight = FontWeight.SemiBold,
+        Foreground = Res("TextFillColorSecondaryBrush", "#6B7686"),
+        Margin = new Thickness(6, 10, 0, 2)
+    };
+
+    private static TextBlock Note(string text) => new()
+    {
+        Text = text,
+        FontSize = 12,
+        Foreground = Res("TextFillColorSecondaryBrush", "#7A8599"),
+        TextWrapping = TextWrapping.Wrap,
+        Margin = new Thickness(6, 2, 6, 4)
+    };
+
+    private static SymbolIconSource Icon(Symbol symbol) => new() { Symbol = symbol };
+
+    /// <summary>单行设置卡片：图标 + 标题/说明 + 右侧控件。</summary>
+    private static SettingsExpander Row(Symbol symbol, string header, string description, object? footer = null) => new()
+    {
+        Header = new TextBlock { Text = header, FontSize = 15, FontWeight = FontWeight.Medium },
+        Description = description,
+        IconSource = Icon(symbol),
+        Footer = footer
+    };
+
+    private static ToggleSwitch Switch(bool isOn) => new()
+    {
+        IsChecked = isOn,
+        OnContent = "开",
+        OffContent = "关",
+        VerticalAlignment = VerticalAlignment.Center
+    };
+
+    private static TextBox FooterBox(string? value, double width) => new()
+    {
+        Text = value ?? "",
+        Width = width,
+        FontSize = 13,
+        VerticalAlignment = VerticalAlignment.Center
+    };
+
+    private static Border MakePill(TextBlock text, string background) => new()
+    {
+        Background = new SolidColorBrush(Color.Parse(background)),
+        CornerRadius = new CornerRadius(12),
+        Padding = new Thickness(12, 4, 12, 5),
+        VerticalAlignment = VerticalAlignment.Center,
+        Child = text
+    };
+
+    private static TextBlock PillText(string text, string foreground) => new()
+    {
+        Text = text,
+        FontSize = 12,
+        FontWeight = FontWeight.Medium,
+        Foreground = new SolidColorBrush(Color.Parse(foreground))
+    };
+
+    private static void SetPill(Border pill, TextBlock text, string value, string foreground, string background)
+    {
+        text.Text = value;
+        text.Foreground = new SolidColorBrush(Color.Parse(foreground));
+        pill.Background = new SolidColorBrush(Color.Parse(background));
+    }
+
+    private static void OpenUrl(string url)
+    {
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+    }
+
+    /// <summary>页头卡片：插件图标 + 标题/版本 + 副标题 + 右侧快捷图标按钮。</summary>
     private Control BuildHeader()
     {
         var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Bottom };
-        title.Children.Add(new TextBlock { Text = "ArkClassIsland", FontSize = 26, FontWeight = FontWeight.SemiBold });
+        title.Children.Add(new TextBlock { Text = "ArkClassIsland", FontSize = 24, FontWeight = FontWeight.SemiBold });
         title.Children.Add(new TextBlock
         {
-            Text = PluginVersion, FontSize = 13, Foreground = new SolidColorBrush(Color.Parse("#7A8599")),
+            Text = PluginVersion, FontSize = 13, Foreground = Res("TextFillColorSecondaryBrush", "#7A8599"),
             VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 4)
         });
 
@@ -283,10 +250,10 @@ public class ConnectorSettingsPage : SettingsPageBase
         info.Children.Add(new TextBlock
         {
             Text = "远程管理 ClassIsland 的通知、课表、屏幕 / 摄像头抓拍与设置",
-            Foreground = new SolidColorBrush(Color.Parse("#6B7686")), FontSize = 13, TextWrapping = TextWrapping.Wrap
+            Foreground = Res("TextFillColorSecondaryBrush", "#6B7686"), FontSize = 13, TextWrapping = TextWrapping.Wrap
         });
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Top };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Top };
         actions.Children.Add(IconButton(IconExternal, "打开管理后台", AdminUrl));
         actions.Children.Add(IconButton(IconGithub, "GitHub 仓库", RepoUrl));
         actions.Children.Add(IconButton(IconBook, "使用文档", DocsUrl));
@@ -299,17 +266,18 @@ public class ConnectorSettingsPage : SettingsPageBase
         Grid.SetColumn(actions, 2);
         grid.Children.Add(actions);
 
-        return new Border
-        {
-            Background = Brushes.White,
-            BorderBrush = new SolidColorBrush(Color.Parse("#E3E9F4")),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(18),
-            Margin = new Thickness(0, 0, 0, 6),
-            Child = grid
-        };
+        return Card(grid, new Thickness(16, 14, 10, 14));
     }
+
+    private static Border Card(Control child, Thickness padding) => new()
+    {
+        Background = Res("ExpanderHeaderBackground", "#FFFFFF"),
+        BorderBrush = Res("ExpanderHeaderBorderBrush", "#E3E8F0"),
+        BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(8),
+        Padding = padding,
+        Child = child
+    };
 
     /// <summary>插件图标（从插件目录 icon.png 读取，失败时回退为纯色字母块）。</summary>
     private static Control BuildAppIcon()
@@ -325,7 +293,7 @@ public class ConnectorSettingsPage : SettingsPageBase
                 using var ms = new System.IO.MemoryStream();
                 fs.CopyTo(ms);
                 ms.Position = 0;
-                inner = new Image { Source = new Bitmap(ms), Width = 64, Height = 64, Stretch = Stretch.Uniform };
+                inner = new Image { Source = new Bitmap(ms), Width = 56, Height = 56, Stretch = Stretch.Uniform };
             }
             else inner = FallbackIcon();
         }
@@ -333,54 +301,103 @@ public class ConnectorSettingsPage : SettingsPageBase
 
         return new Border
         {
-            Width = 68, Height = 68, CornerRadius = new CornerRadius(15), ClipToBounds = true,
+            Width = 60, Height = 60, CornerRadius = new CornerRadius(13), ClipToBounds = true,
             Background = new SolidColorBrush(Color.Parse("#EEF2F8")), Child = inner
         };
     }
 
     private static Control FallbackIcon() => new Border
     {
-        Width = 64, Height = 64, Background = new SolidColorBrush(Color.Parse("#0A59F7")),
+        Width = 56, Height = 56, Background = new SolidColorBrush(Color.Parse("#0A59F7")),
         Child = new TextBlock
         {
-            Text = "A", Foreground = Brushes.White, FontSize = 30, FontWeight = FontWeight.Bold,
+            Text = "A", Foreground = Brushes.White, FontSize = 28, FontWeight = FontWeight.Bold,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
         }
     };
 
-    /// <summary>公开测试阶段提示（与方舟智慧服务管理页提示一致，带可点击链接）。</summary>
+    /// <summary>公开测试阶段提示条（InfoBar，带可点击反馈按钮）。</summary>
     private static Control BuildBetaNotice()
     {
-        var panel = new StackPanel { Spacing = 6 };
-        panel.Children.Add(new TextBlock
+        var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        links.Children.Add(NoticeButton("建立 Issue", IssueUrl));
+        links.Children.Add(NoticeButton("发送邮件", "mailto:" + EmailAddr));
+        links.Children.Add(NoticeButton("加入 QQ 群", QqGroupUrl));
+
+        return new InfoBar
         {
-            Text = "ArkClassIsland 插件目前正处于公开测试阶段。如遇问题，可通过建立 Issue、发送邮件至 dnyyfb@qq.com 或加入 QQ 群 1136998122 进行询问或反馈，感谢您的支持！",
-            TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = new SolidColorBrush(Color.Parse("#7A5B00"))
-        });
-        var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
-        links.Children.Add(LinkButton("建立 Issue", IssueUrl));
-        links.Children.Add(LinkButton("发送邮件", "mailto:" + EmailAddr));
-        links.Children.Add(LinkButton("加入 QQ 群 1136998122", QqGroupUrl));
-        panel.Children.Add(links);
-        return new Border
-        {
-            Background = new SolidColorBrush(Color.Parse("#FFF8E6")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#FFE1A6")),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(12, 10),
-            Margin = new Thickness(0, 0, 0, 4),
-            Child = panel
+            IsOpen = true,
+            Severity = InfoBarSeverity.Informational,
+            Message = "ArkClassIsland 插件目前处于公开测试阶段，如遇问题欢迎通过以下方式反馈，感谢支持！",
+            ActionButton = links,
+            IsClosable = true,
+            Margin = new Thickness(0, 2, 0, 2)
         };
     }
 
-    /// <summary>管理后台地址：只读文本框 + 打开 / 复制按钮。</summary>
-    private Control BuildAdminLinkRow()
+    private static Button NoticeButton(string text, string url)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Margin = new Thickness(0, 2, 0, 4) };
-        var urlBox = new TextBox { Text = AdminUrl, IsReadOnly = true, FontSize = 13, Margin = new Thickness(0, 0, 8, 0) };
-        var openBtn = new Button { Content = "打开管理后台(方舟智慧服务)", Padding = new Thickness(14, 7), Margin = new Thickness(0, 0, 8, 0) };
-        var copyBtn = new Button { Content = "复制地址", Padding = new Thickness(14, 7) };
+        var b = new Button
+        {
+            Content = text, Padding = new Thickness(10, 4), FontSize = 12, CornerRadius = new CornerRadius(6),
+            Cursor = new Cursor(StandardCursorType.Hand)
+        };
+        b.Click += (_, _) => OpenUrl(url);
+        return b;
+    }
+
+    private static Button IconButton(string path, string tip, string url)
+    {
+        var b = new Button
+        {
+            Width = 36, Height = 36, Padding = new Thickness(8), Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(6),
+            Cursor = new Cursor(StandardCursorType.Hand),
+            Content = new PathIcon
+            {
+                Data = Geometry.Parse(path), Width = 17, Height = 17,
+                Foreground = Res("TextFillColorPrimaryBrush", "#4A5568")
+            }
+        };
+        ToolTip.SetTip(b, tip);
+        b.Click += (_, _) => OpenUrl(url);
+        return b;
+    }
+
+    /// <summary>连接状态、最近心跳与最后错误。</summary>
+    private Control BuildConnectionRows()
+    {
+        var panel = new StackPanel { Spacing = 8 };
+
+        _regText = PillText(ConnectorService.IsRegistered ? "已注册" : "未注册 / 连接中",
+            ConnectorService.IsRegistered ? "#1A7F37" : "#8A6D3B");
+        _regPill = MakePill(_regText, ConnectorService.IsRegistered ? "#E3F5E4" : "#FDEFD8");
+        panel.Children.Add(Row(Symbol.Cloud, "连接状态", "方舟智慧服务注册状态", _regPill));
+
+        _hbText = new TextBlock
+        {
+            Text = ConnectorService.LastHeartbeatOkUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "尚未成功",
+            FontSize = 13, Foreground = Res("TextFillColorSecondaryBrush", "#6B7686"), VerticalAlignment = VerticalAlignment.Center
+        };
+        panel.Children.Add(Row(Symbol.Clock, "最近心跳", "设备最近一次心跳成功时间", _hbText));
+
+        if (!string.IsNullOrWhiteSpace(ConnectorService.LastError))
+        {
+            _errText = new TextBlock
+            {
+                Text = ConnectorService.LastError, FontSize = 13, Foreground = Brushes.OrangeRed,
+                TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center
+            };
+            panel.Children.Add(Row(Symbol.Alert, "最后错误", "最近一次通信错误", _errText));
+        }
+        else
+        {
+            _errText = new TextBlock { FontSize = 13, Foreground = Brushes.OrangeRed };
+        }
+
+        var adminActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var openBtn = new Button { Content = "打开管理后台", Padding = new Thickness(12, 6), CornerRadius = new CornerRadius(6) };
+        var copyBtn = new Button { Content = "复制地址", Padding = new Thickness(12, 6), CornerRadius = new CornerRadius(6) };
         openBtn.Click += (_, _) =>
         {
             OpenUrl(AdminUrl);
@@ -402,100 +419,203 @@ public class ConnectorSettingsPage : SettingsPageBase
                 _status.Text = "复制失败：" + ex.Message;
             }
         };
-        grid.Children.Add(urlBox);
-        Grid.SetColumn(openBtn, 1);
-        grid.Children.Add(openBtn);
-        Grid.SetColumn(copyBtn, 2);
-        grid.Children.Add(copyBtn);
+        adminActions.Children.Add(openBtn);
+        adminActions.Children.Add(copyBtn);
+        panel.Children.Add(Row(Symbol.Globe, "管理后台", AdminUrl, adminActions));
 
-        var panel = new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 0, 6) };
-        panel.Children.Add(new TextBlock { Text = "管理后台（点击右侧按钮打开，或复制地址到浏览器访问）", Foreground = Brushes.Gray, FontSize = 12 });
-        panel.Children.Add(grid);
         return panel;
     }
 
-    private static Button LinkButton(string text, string url)
+    /// <summary>账号绑定状态与授权操作。</summary>
+    private Control BuildBindingRows()
     {
-        var b = new Button
-        {
-            Content = text, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-            Padding = new Thickness(0), Foreground = new SolidColorBrush(Color.Parse("#0A59F7")), FontSize = 13,
-            Cursor = new Cursor(StandardCursorType.Hand)
-        };
-        b.Click += (_, _) => OpenUrl(url);
-        return b;
-    }
+        var panel = new StackPanel { Spacing = 8 };
 
-    private static Button IconButton(string path, string tip, string url)
-    {
-        var b = new Button
-        {
-            Width = 34, Height = 34, Padding = new Thickness(8), Background = Brushes.Transparent,
-            BorderBrush = new SolidColorBrush(Color.Parse("#DCE3EE")), BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8), Cursor = new Cursor(StandardCursorType.Hand),
-            Content = new PathIcon
-            {
-                Data = Geometry.Parse(path), Width = 16, Height = 16,
-                Foreground = new SolidColorBrush(Color.Parse("#4A5568"))
-            }
-        };
-        ToolTip.SetTip(b, tip);
-        b.Click += (_, _) => OpenUrl(url);
-        return b;
-    }
+        _bindPillText = PillText("", "#6B7686");
+        _bindPill = MakePill(_bindPillText, "#EBEEF3");
+        _bindCard = Row(Symbol.Contact, "账号绑定", "", _bindPill);
+        panel.Children.Add(_bindCard);
 
-    private static void OpenUrl(string url)
-    {
-        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
-    }
-    /// <summary>分区标题：左侧强调条 + 标题文字，统一各区块视觉。</summary>
-    private static Control SectionTitle(string text)
-    {
-        var bar = new Border
-        {
-            Width = 4,
-            Height = 18,
-            CornerRadius = new global::Avalonia.CornerRadius(2),
-            Background = new SolidColorBrush(Color.Parse("#0A59F7")),
-            Margin = new global::Avalonia.Thickness(0, 0, 8, 0)
-        };
-        var panel = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Margin = new global::Avalonia.Thickness(0, 10, 0, 2),
-            Children =
-            {
-                bar,
-                new TextBlock { Text = text, FontSize = 17, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center }
-            }
-        };
+        var bindPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var bindBtn = new Button { Content = "打开浏览器完成授权", Padding = new Thickness(12, 6), CornerRadius = new CornerRadius(6) };
+        var checkBtn = new Button { Content = "我已授权，检测状态", Padding = new Thickness(12, 6), CornerRadius = new CornerRadius(6) };
+        bindPanel.Children.Add(bindBtn);
+        bindPanel.Children.Add(checkBtn);
+        panel.Children.Add(Row(Symbol.Link, "账号授权",
+            "首次启用必须完成授权：设备会绑定到你在幻菌科技智舟通行证（账号）中授权的账号。未绑定智舟通行证账号时，设备不能接收网页端下发的任何指令。",
+            bindPanel));
+
+        bindBtn.Click += async (_, _) => await StartBinding();
+        checkBtn.Click += async (_, _) => await CheckBinding();
+        RefreshBindText();
         return panel;
     }
-    private static StackPanel LabeledReadOnly(string label, string value)
+
+    /// <summary>设备信息（只读）。</summary>
+    private Control BuildDeviceInfoRows()
     {
-        var p = new StackPanel { Spacing = 4, Margin = new global::Avalonia.Thickness(0, 0, 0, 6) };
-        p.Children.Add(new TextBlock { Text = label, Foreground = Brushes.Gray });
-        p.Children.Add(new TextBox { Text = value, IsReadOnly = true });
+        var panel = new StackPanel { Spacing = 8 };
+
+        var idPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        idPanel.Children.Add(new TextBlock
+        {
+            Text = _config.DeviceId, FontSize = 12, Foreground = Res("TextFillColorSecondaryBrush", "#6B7686"),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        var copyIdBtn = new Button { Content = "复制", Padding = new Thickness(10, 4), FontSize = 12, CornerRadius = new CornerRadius(6) };
+        copyIdBtn.Click += async (_, _) =>
+        {
+            try
+            {
+                var top = TopLevel.GetTopLevel(this);
+                if (top?.Clipboard != null) await top.Clipboard.SetTextAsync(_config.DeviceId);
+                _status.Foreground = Brushes.Green;
+                _status.Text = "设备 ID 已复制。";
+            }
+            catch (Exception ex)
+            {
+                _status.Foreground = Brushes.OrangeRed;
+                _status.Text = "复制失败：" + ex.Message;
+            }
+        };
+        idPanel.Children.Add(copyIdBtn);
+        panel.Children.Add(Row(Symbol.Pin, "设备 ID", "绑定凭据，请勿泄露给他人", idPanel));
+
+        panel.Children.Add(Row(Symbol.ContactInfo, "电脑名", "当前计算机名称",
+            ValueText(Environment.MachineName)));
+        panel.Children.Add(Row(Symbol.Code, "插件版本", "ClassIsland 2.x · SDK 2.1.0.1",
+            ValueText(PluginVersion)));
+        panel.Children.Add(Row(Symbol.Help, "ClassIsland 版本", "当前运行的 ClassIsland 版本",
+            ValueText(AppBase.AppVersion)));
+
+        return panel;
+    }
+
+    private static TextBlock ValueText(string value) => new()
+    {
+        Text = value, FontSize = 13, Foreground = Res("TextFillColorSecondaryBrush", "#4A5568"),
+        VerticalAlignment = VerticalAlignment.Center
+    };
+
+    /// <summary>设备名称与心跳间隔。</summary>
+    private Control BuildConnectionConfigRows(out TextBox nameInput, out TextBox hbInput)
+    {
+        var panel = new StackPanel { Spacing = 8 };
+
+        nameInput = FooterBox(_config.DeviceName, 260);
+        panel.Children.Add(Row(Symbol.Rename, "设备名称", "显示在网页设备列表", nameInput));
+
+        hbInput = FooterBox(_config.HeartbeatSeconds.ToString(), 80);
+        var hbPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        hbPanel.Children.Add(hbInput);
+        hbPanel.Children.Add(new TextBlock
+        {
+            Text = "秒", FontSize = 13, Foreground = Res("TextFillColorSecondaryBrush", "#6B7686"),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        panel.Children.Add(Row(Symbol.Sync, "心跳间隔", "2-60 秒，随下一次心跳生效", hbPanel));
+
+        return panel;
+    }
+
+    /// <summary>通知总开关与四类分类开关。</summary>
+    private Control BuildNotificationRows()
+    {
+        var panel = new StackPanel { Spacing = 8 };
+
+        _notifyAllSw = Switch(_config.NotificationsEnabled);
+        _remoteNotifySw = Switch(_config.RemoteNotificationEnabled);
+        _bindingNotifySw = Switch(_config.BindingNotificationEnabled);
+        _fileNotifySw = Switch(_config.FileNotificationEnabled);
+        _cameraNotifySw = Switch(_config.CameraNotificationEnabled);
+
+        panel.Children.Add(Row(Symbol.AlertOn, "启用 ArkClassIsland 提醒", "总开关；关闭后全部远程提醒静默", _notifyAllSw));
+        panel.Children.Add(Row(Symbol.Send, "远程通知", "网页端下发的强调通知", _remoteNotifySw));
+        panel.Children.Add(Row(Symbol.Link, "绑定提醒", "绑定成功 / 解绑 / 账号变更 / 授权引导", _bindingNotifySw));
+        panel.Children.Add(Row(Symbol.Document, "文件送达", "文件已保存到桌面时提醒", _fileNotifySw));
+        panel.Children.Add(Row(Symbol.Camera, "抓拍提示", "已抓拍照片时提醒（默认关闭）", _cameraNotifySw));
+        panel.Children.Add(Note("关闭只影响提醒弹窗，不影响功能本身（例如下发的文件仍会保存到桌面）。文件送达与抓拍提示的标题、正文和显示时长可在下方修改，记得点击「保存设置」生效。"));
+
+        return panel;
+    }
+
+    /// <summary>文件送达与抓拍提示的标题、正文、显示时长自定义。</summary>
+    private Control BuildNotifyTemplateRows()
+    {
+        var panel = new StackPanel { Spacing = 8 };
+
+        _fileNotifyTitleBox = FooterBox(_config.FileNotifyTitle, 340);
+        _fileNotifyBodyBox = FooterBox(_config.FileNotifyBody, 340);
+        _fileNotifyDurBox = FooterBox(_config.FileNotifyDurationSeconds.ToString(), 80);
+        _cameraNotifyTitleBox = FooterBox(_config.CameraNotifyTitle, 340);
+        _cameraNotifyBodyBox = FooterBox(_config.CameraNotifyBody, 340);
+        _cameraNotifyDurBox = FooterBox(_config.CameraNotifyDurationSeconds.ToString(), 80);
+
+        panel.Children.Add(Row(Symbol.Document, "文件送达 · 标题", "留空使用默认文案「" + ConnectorConfig.DefaultFileNotifyTitle + "」", _fileNotifyTitleBox));
+        panel.Children.Add(Row(Symbol.Document, "文件送达 · 正文", "占位符：{filename} 文件名，{size} 大小 KB；留空使用默认文案", _fileNotifyBodyBox));
+        panel.Children.Add(Row(Symbol.Document, "文件送达 · 显示时长", "1-300 秒；留空默认 " + ConnectorConfig.DefaultFileNotifyDurationSeconds + " 秒", DurationPanel(_fileNotifyDurBox)));
+
+        panel.Children.Add(Row(Symbol.Camera, "抓拍提示 · 标题", "留空使用默认文案「" + ConnectorConfig.DefaultCameraNotifyTitle + "」", _cameraNotifyTitleBox));
+        panel.Children.Add(Row(Symbol.Camera, "抓拍提示 · 正文", "占位符：{id} 照片编号，{size} 大小 KB；留空使用默认文案", _cameraNotifyBodyBox));
+        panel.Children.Add(Row(Symbol.Camera, "抓拍提示 · 显示时长", "1-300 秒；留空默认 " + ConnectorConfig.DefaultCameraNotifyDurationSeconds + " 秒", DurationPanel(_cameraNotifyDurBox)));
+
+        panel.Children.Add(Note("以上文案与时长仅保存在本机 config.json，点击「保存设置」生效。默认文案 — 文件送达标题「" + ConnectorConfig.DefaultFileNotifyTitle + "」、正文「" + ConnectorConfig.DefaultFileNotifyBody + "」；抓拍提示标题「" + ConnectorConfig.DefaultCameraNotifyTitle + "」、正文「" + ConnectorConfig.DefaultCameraNotifyBody + "」。"));
+        return panel;
+    }
+
+    private static Control DurationPanel(TextBox box)
+    {
+        var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        p.Children.Add(box);
+        p.Children.Add(new TextBlock
+        {
+            Text = "秒", FontSize = 13, Foreground = Res("TextFillColorSecondaryBrush", "#6B7686"),
+            VerticalAlignment = VerticalAlignment.Center
+        });
         return p;
     }
 
-    private static StackPanel LabeledInput(string label, string value, out TextBox input)
+    /// <summary>远程命令与摄像头抓拍（默认关闭，需手动确认）。</summary>
+    private Control BuildSecurityRows()
     {
-        var p = new StackPanel { Spacing = 4, Margin = new global::Avalonia.Thickness(0, 0, 0, 6) };
-        p.Children.Add(new TextBlock { Text = label, Foreground = Brushes.Gray });
-        input = new TextBox { Text = value };
-        p.Children.Add(input);
-        return p;
-    }
+        var panel = new StackPanel { Spacing = 8 };
 
-    private static TextBox NewNotifyBox(string? value) => new() { Text = value ?? "", FontSize = 13 };
+        _cmdEnableSw = Switch(_config.CmdExecEnabled);
+        _cmdConfirmChk = new CheckBox { Content = "我已了解风险", IsChecked = _config.CmdExecEnabled, VerticalAlignment = VerticalAlignment.Center };
+        _cmdConfirmCard = Row(Symbol.Alert, "风险确认",
+            "我已了解风险：方舟智慧服务被他人登录后可直接在这台电脑上执行任意命令。", _cmdConfirmChk);
+        _cmdConfirmCard.IsVisible = _config.CmdExecEnabled;
+        var cmdWasOn = _config.CmdExecEnabled;
+        _cmdEnableSw.IsCheckedChanged += (_, _) =>
+        {
+            var on = _cmdEnableSw.IsChecked == true;
+            if (on == cmdWasOn) return;
+            cmdWasOn = on;
+            if (on) _cmdConfirmChk.IsChecked = false;
+            _cmdConfirmCard.IsVisible = on;
+        };
+        panel.Children.Add(Row(Symbol.Code, "远程命令", "允许网页端在本机执行 cmd 命令（高风险，默认关闭）。命令以当前登录用户权限通过 cmd.exe 执行，建议先在方舟智慧服务开启两步验证。", _cmdEnableSw));
+        panel.Children.Add(_cmdConfirmCard);
 
-    private static StackPanel LabeledControl(string label, Control control)
-    {
-        var p = new StackPanel { Spacing = 4, Margin = new global::Avalonia.Thickness(0, 0, 0, 6) };
-        p.Children.Add(new TextBlock { Text = label, Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap });
-        p.Children.Add(control);
-        return p;
+        _cameraEnableSw = Switch(_config.CameraEnabled);
+        _cameraConfirmChk = new CheckBox { Content = "我已了解风险", IsChecked = _config.CameraEnabled, VerticalAlignment = VerticalAlignment.Center };
+        _cameraConfirmCard = Row(Symbol.Alert, "风险确认",
+            "我已了解风险：摄像头可能拍到他人与周围环境，方舟智慧服务被他人登录后也可发起抓拍。", _cameraConfirmChk);
+        _cameraConfirmCard.IsVisible = _config.CameraEnabled;
+        var cameraWasOn = _config.CameraEnabled;
+        _cameraEnableSw.IsCheckedChanged += (_, _) =>
+        {
+            var on = _cameraEnableSw.IsChecked == true;
+            if (on == cameraWasOn) return;
+            cameraWasOn = on;
+            if (on) _cameraConfirmChk.IsChecked = false;
+            _cameraConfirmCard.IsVisible = on;
+        };
+        panel.Children.Add(Row(Symbol.Camera, "摄像头抓拍", "允许网页端调用本机摄像头抓拍照片（涉及隐私，默认关闭）。仅在网页端点击「立即抓拍」时调用默认摄像头拍一张并上传，不会自动抓拍；请勿在私密场所或与教学管理无关的场景开启。", _cameraEnableSw));
+        panel.Children.Add(_cameraConfirmCard);
+
+        panel.Children.Add(Note("以上功能默认关闭，需在此开启开关、勾选「我已了解风险」并点击「保存设置」后，网页端才可使用；关闭后插件也会拒绝执行。"));
+        return panel;
     }
 
     /// <summary>解析提醒显示时长：留空用默认值，非空则须为 1-300 的整数。</summary>
@@ -510,14 +630,14 @@ public class ConnectorSettingsPage : SettingsPageBase
             _status.Text = "心跳间隔须为 2-60 之间的整数。";
             return;
         }
-        var wantCmd = _cmdEnableChk.IsChecked == true;
+        var wantCmd = _cmdEnableSw.IsChecked == true;
         if (wantCmd && _cmdConfirmChk.IsChecked != true)
         {
             _status.Foreground = Brushes.OrangeRed;
             _status.Text = "开启远程命令前，请先勾选「我已了解风险」确认项。";
             return;
         }
-        var wantCam = _cameraEnableChk.IsChecked == true;
+        var wantCam = _cameraEnableSw.IsChecked == true;
         if (wantCam && _cameraConfirmChk.IsChecked != true)
         {
             _status.Foreground = Brushes.OrangeRed;
@@ -538,11 +658,11 @@ public class ConnectorSettingsPage : SettingsPageBase
         }
         _config.DeviceName = string.IsNullOrWhiteSpace(nameInput.Text) ? Environment.MachineName : nameInput.Text.Trim();
         _config.HeartbeatSeconds = hb;
-        _config.NotificationsEnabled = _notifyAllChk.IsChecked == true;
-        _config.RemoteNotificationEnabled = _remoteNotifyChk.IsChecked == true;
-        _config.BindingNotificationEnabled = _bindingNotifyChk.IsChecked == true;
-        _config.FileNotificationEnabled = _fileNotifyChk.IsChecked == true;
-        _config.CameraNotificationEnabled = _cameraNotifyChk.IsChecked == true;
+        _config.NotificationsEnabled = _notifyAllSw.IsChecked == true;
+        _config.RemoteNotificationEnabled = _remoteNotifySw.IsChecked == true;
+        _config.BindingNotificationEnabled = _bindingNotifySw.IsChecked == true;
+        _config.FileNotificationEnabled = _fileNotifySw.IsChecked == true;
+        _config.CameraNotificationEnabled = _cameraNotifySw.IsChecked == true;
         _config.FileNotifyTitle = (_fileNotifyTitleBox.Text ?? "").Trim();
         _config.FileNotifyBody = (_fileNotifyBodyBox.Text ?? "").Trim();
         _config.FileNotifyDurationSeconds = fileDur;
@@ -565,7 +685,8 @@ public class ConnectorSettingsPage : SettingsPageBase
                     await client.RegisterAsync();
                     await global::Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
                     {
-                        _regText.Text = "方舟智慧服务注册状态：已注册（设备 " + _config.DeviceName + "）";
+                        SetPill(_regPill, _regText, "已注册", "#1A7F37", "#E3F5E4");
+                        _status.Foreground = Brushes.Green;
                         _status.Text = "设置已保存，重新注册成功。";
                     });
                 }
@@ -585,13 +706,13 @@ public class ConnectorSettingsPage : SettingsPageBase
     {
         if (ConnectorService.IsBound)
         {
-            _bindText.Text = "已绑定到智舟通行证账号：" + ConnectorService.Owner;
-            _bindText.Foreground = Brushes.Green;
+            _bindCard.Description = "已绑定到智舟通行证账号：" + ConnectorService.Owner;
+            SetPill(_bindPill, _bindPillText, "已绑定", "#1A7F37", "#E3F5E4");
         }
         else
         {
-            _bindText.Text = "尚未绑定智舟通行证账号 —— 设备当前无法接收网页端指令，请完成授权。";
-            _bindText.Foreground = Brushes.OrangeRed;
+            _bindCard.Description = "尚未绑定智舟通行证账号 —— 设备当前无法接收网页端指令，请完成授权。";
+            SetPill(_bindPill, _bindPillText, "未绑定", "#B54708", "#FDEFD8");
         }
     }
 

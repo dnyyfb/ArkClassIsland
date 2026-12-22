@@ -3,7 +3,7 @@ name: ArkClassIsland
 description: 将 ClassIsland 接入幻菌科技方舟智慧服务，远程管理 ClassIsland 的通知、课表、屏幕 / 摄像头抓拍与设置。
 entranceAssembly: "ArkClassIsland.dll"
 url: https://ark.magicjun.cn:59565/iot/classisland/
-version: 2.10.0.0
+version: 2.11.0.0
 apiVersion: 2.0.0.0
 author: 幻菌科技技术部
 supportedOSPlatforms:
