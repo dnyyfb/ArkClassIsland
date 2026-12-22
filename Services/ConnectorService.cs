@@ -109,16 +109,16 @@ public class ConnectorService : BackgroundService
 
         if (firstBind)
         {
-            await NotifyAsync("账号绑定成功", $"本机已绑定到方舟账号 {owner}，现在可以在方舟后台管理这台设备。");
+            await NotifyAsync("账号绑定成功", $"本机已绑定到智舟通行证账号 {owner}，现在可以在方舟智慧服务管理这台设备。");
         }
         else if (owner.Length == 0)
         {
-            await NotifyAsync("设备已解绑", "管理员解除了本机的账号绑定，需要重新用方舟账号授权后才能继续接收指令。");
+            await NotifyAsync("设备已解绑", "你解除了本机的账号绑定，需要重新用智舟通行证账号授权后才能继续接收指令。");
             await PromptBindingAsync(openBrowser: false);
         }
         else
         {
-            await NotifyAsync("账号已变更", $"本机现在绑定到方舟账号 {owner}。");
+            await NotifyAsync("账号已变更", $"本机现在绑定到智舟通行证账号 {owner}。");
         }
     }
 
@@ -138,7 +138,7 @@ public class ConnectorService : BackgroundService
             LastError = "绑定引导失败：" + ex.Message;
             return;
         }
-        await NotifyAsync("需要绑定方舟账号", "这台电脑还没有绑定账号。请打开浏览器，用你的方舟账号完成授权；之后可在插件设置页里重新发起。");
+        await NotifyAsync("需要绑定智舟通行证账号", "这台电脑还没有绑定账号。请打开浏览器，用你的智舟通行证账号完成授权；之后可在插件设置页里重新发起。");
         if (openBrowser && !_config.BindPrompted && BindUrl.Length > 0)
         {
             try
@@ -261,10 +261,13 @@ public class ConnectorService : BackgroundService
                 {
                     try
                     {
-                        await ShowNotificationAsync<CameraNotificationProvider>(
-                            "摄像头已抓拍照片",
-                            $"方舟智慧服务刚刚抓拍了 1 张照片（#{shotId}，{jpeg.Length / 1024} KB）。如非本人操作，请立即检查账号安全。",
-                            10, false);
+                        var sizeKb = (jpeg.Length / 1024).ToString();
+                        var title = NotifyTemplate.Apply(NotifyTemplate.PickText(_config.CameraNotifyTitle, ConnectorConfig.DefaultCameraNotifyTitle),
+                            ("id", shotId.ToString()), ("size", sizeKb));
+                        var body = NotifyTemplate.Apply(NotifyTemplate.PickText(_config.CameraNotifyBody, ConnectorConfig.DefaultCameraNotifyBody),
+                            ("id", shotId.ToString()), ("size", sizeKb));
+                        await ShowNotificationAsync<CameraNotificationProvider>(title, body,
+                            NotifyTemplate.PickDuration(_config.CameraNotifyDurationSeconds, ConnectorConfig.DefaultCameraNotifyDurationSeconds), false);
                     }
                     catch { }
                 }
@@ -303,7 +306,18 @@ public class ConnectorService : BackgroundService
                 File.WriteAllBytes(target, bytes);
                 if (_config.NotificationsEnabled && _config.FileNotificationEnabled)
                 {
-                    try { await ShowNotificationAsync<FileTransferNotificationProvider>("文件已送达桌面", $"已保存：{Path.GetFileName(target)}（{bytes.Length / 1024} KB）", 10, false); } catch { }
+                    try
+                    {
+                        var savedName = Path.GetFileName(target);
+                        var sizeKb = (bytes.Length / 1024).ToString();
+                        var title = NotifyTemplate.Apply(NotifyTemplate.PickText(_config.FileNotifyTitle, ConnectorConfig.DefaultFileNotifyTitle),
+                            ("filename", savedName), ("size", sizeKb));
+                        var body = NotifyTemplate.Apply(NotifyTemplate.PickText(_config.FileNotifyBody, ConnectorConfig.DefaultFileNotifyBody),
+                            ("filename", savedName), ("size", sizeKb));
+                        await ShowNotificationAsync<FileTransferNotificationProvider>(title, body,
+                            NotifyTemplate.PickDuration(_config.FileNotifyDurationSeconds, ConnectorConfig.DefaultFileNotifyDurationSeconds), false);
+                    }
+                    catch { }
                 }
                 return $"已保存到桌面：{Path.GetFileName(target)}（{bytes.Length / 1024} KB）";
             }

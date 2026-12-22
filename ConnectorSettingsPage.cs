@@ -43,6 +43,12 @@ public class ConnectorSettingsPage : SettingsPageBase
     private readonly CheckBox _cmdConfirmChk;
     private readonly CheckBox _cameraEnableChk;
     private readonly CheckBox _cameraConfirmChk;
+    private readonly TextBox _fileNotifyTitleBox;
+    private readonly TextBox _fileNotifyBodyBox;
+    private readonly TextBox _fileNotifyDurBox;
+    private readonly TextBox _cameraNotifyTitleBox;
+    private readonly TextBox _cameraNotifyBodyBox;
+    private readonly TextBox _cameraNotifyDurBox;
 
     public ConnectorSettingsPage(ConnectorConfig config, IServiceProvider services)
     {
@@ -76,7 +82,7 @@ public class ConnectorSettingsPage : SettingsPageBase
         root.Children.Add(bindPanel);
         root.Children.Add(new TextBlock
         {
-            Text = "首次启用必须完成授权：设备会绑定到你在幻菌科技智舟通行证（账号）下授权的那个账号。未绑定智舟通行证账号时，设备不能接收网页端下发的任何指令。",
+            Text = "首次启用必须完成授权：设备会绑定到你在幻菌科技智舟通行证（账号）中授权的账号。未绑定智舟通行证账号时，设备不能接收网页端下发的任何指令。",
             Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 4, 0, 0)
         });
         RefreshBindText();
@@ -134,7 +140,27 @@ public class ConnectorSettingsPage : SettingsPageBase
         root.Children.Add(_cameraNotifyChk);
         root.Children.Add(new TextBlock
         {
-            Text = "关闭某类开关后，插件不再发送该类提醒（不影响功能本身，例如下发的文件仍会保存到桌面）。关闭总开关则全部提醒静默。抓拍提示默认关闭：开启后每次摄像头抓拍成功会弹出醒目提醒，提示已抓拍照片。也可在 ClassIsland【提醒】设置中按渠道调整时长与语音。设置随「保存设置」生效。",
+            Text = "关闭某类开关后，插件不再发送该类提醒（不影响功能本身，例如下发的文件仍会保存到桌面）。关闭总开关则全部提醒静默。文件送达与抓拍提示的标题、正文和显示时长可在下方「提醒文案自定义」中修改。记得点击「保存设置」生效。",
+            Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 2, 0, 0)
+        });
+
+        // ---- 提醒文案自定义（文件送达 / 抓拍提示） ----
+        root.Children.Add(SectionTitle("提醒文案自定义（文件送达 / 抓拍提示）"));
+        _fileNotifyTitleBox = NewNotifyBox(_config.FileNotifyTitle);
+        _fileNotifyBodyBox = NewNotifyBox(_config.FileNotifyBody);
+        _fileNotifyDurBox = NewNotifyBox(_config.FileNotifyDurationSeconds.ToString());
+        _cameraNotifyTitleBox = NewNotifyBox(_config.CameraNotifyTitle);
+        _cameraNotifyBodyBox = NewNotifyBox(_config.CameraNotifyBody);
+        _cameraNotifyDurBox = NewNotifyBox(_config.CameraNotifyDurationSeconds.ToString());
+        root.Children.Add(LabeledControl("文件送达提醒 — 标题（留空则使用默认文案）", _fileNotifyTitleBox));
+        root.Children.Add(LabeledControl("文件送达提醒 — 正文（占位符：{filename} 文件名，{size} 大小 KB；留空则使用默认文案）", _fileNotifyBodyBox));
+        root.Children.Add(LabeledControl("文件送达提醒 — 显示时长（秒，1-300；留空则默认 10 秒）", _fileNotifyDurBox));
+        root.Children.Add(LabeledControl("抓拍提示 — 标题（留空则使用默认文案）", _cameraNotifyTitleBox));
+        root.Children.Add(LabeledControl("抓拍提示 — 正文（占位符：{id} 照片编号，{size} 大小 KB；留空则使用默认文案）", _cameraNotifyBodyBox));
+        root.Children.Add(LabeledControl("抓拍提示 — 显示时长（秒，1-300；留空则默认 10 秒）", _cameraNotifyDurBox));
+        root.Children.Add(new TextBlock
+        {
+            Text = "以上文案与时长仅保存在本机 config.json，修改后点「保存设置」生效。文件送达默认：标题「" + ConnectorConfig.DefaultFileNotifyTitle + "」，正文「" + ConnectorConfig.DefaultFileNotifyBody + "」；抓拍提示默认：标题「" + ConnectorConfig.DefaultCameraNotifyTitle + "」，正文「" + ConnectorConfig.DefaultCameraNotifyBody + "」。",
             Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 2, 0, 0)
         });
 
@@ -148,7 +174,7 @@ public class ConnectorSettingsPage : SettingsPageBase
         };
         _cmdConfirmChk = new CheckBox
         {
-            Content = "我已了解风险：网页端账号被他人登录后可直接在这台电脑上执行任意命令",
+            Content = "我已了解风险：方舟智慧服务被他人登录后可直接在这台电脑上执行任意命令",
             IsChecked = _config.CmdExecEnabled,
             Margin = new global::Avalonia.Thickness(18, 0, 0, 2)
         };
@@ -156,7 +182,7 @@ public class ConnectorSettingsPage : SettingsPageBase
         root.Children.Add(_cmdConfirmChk);
         root.Children.Add(new TextBlock
         {
-            Text = "该功能默认关闭：更新或新装插件后，必须在此手动勾选两项并保存，网页端才会出现「远程命令」页。关闭后网页端不显示命令功能，插件也会拒绝执行。命令以当前登录用户权限通过 cmd.exe 执行，请仅在可信环境下开启，并强烈建议先在方舟智慧服务开启两步验证（账号安全设置）。",
+            Text = "该功能默认关闭。必须在此手动勾选两项并保存，网页端才可使用「远程命令」页。关闭后网页端不显示命令功能，插件也会拒绝执行。命令以当前登录用户权限通过 cmd.exe 执行，请仅在可信环境下开启，并强烈建议先在方舟智慧服务开启两步验证（账号安全设置）。",
             Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 2, 0, 0)
         });
 
@@ -170,7 +196,7 @@ public class ConnectorSettingsPage : SettingsPageBase
         };
         _cameraConfirmChk = new CheckBox
         {
-            Content = "我已了解风险：摄像头可能拍到他人与周围环境，网页端账号被他人登录后也可发起抓拍",
+            Content = "我已了解风险：摄像头可能拍到他人与周围环境，方舟智慧服务被他人登录后也可发起抓拍",
             IsChecked = _config.CameraEnabled,
             Margin = new global::Avalonia.Thickness(18, 0, 0, 2)
         };
@@ -178,7 +204,7 @@ public class ConnectorSettingsPage : SettingsPageBase
         root.Children.Add(_cameraConfirmChk);
         root.Children.Add(new TextBlock
         {
-            Text = "该功能默认关闭：更新或新装插件后，必须在此手动勾选两项并保存，网页端才会出现「摄像头抓拍」页。每次抓拍仅在你点击网页端「立即抓拍」后调用默认摄像头拍一张照片并上传，不会随心跳或定时自动抓拍。抓拍成功后的提醒默认关闭，可在上方「通知设置」中开启「抓拍提示」。请在符合学校规定的前提下使用，勿在私密场所或与教学管理无关的场景开启。",
+            Text = "该功能默认关闭，必须在此手动勾选两项并保存，网页端才可使用「摄像头抓拍」页。每次抓拍仅在你点击网页端「立即抓拍」后调用默认摄像头拍一张照片并上传，不会随心跳或定时自动抓拍。抓拍成功后的提醒默认关闭，可在上方「通知设置」中开启「抓拍提示」。请在符合学校规定的前提下使用，勿在私密场所或与教学管理无关的场景开启。",
             Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 2, 0, 0)
         });
 
@@ -196,7 +222,7 @@ public class ConnectorSettingsPage : SettingsPageBase
         root.Children.Add(_status);
         root.Children.Add(new TextBlock
         {
-            Text = "提示：设备 ID 与令牌保存在插件配置目录 config.json。幻菌科技方舟智慧服务地址由插件内置，无需配置；设备名称与心跳间隔随下一次心跳生效。",
+            Text = "提示：设备 ID 与令牌保存在插件配置目录 config.json。设备名称与心跳间隔随下一次心跳生效。",
             Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 12, 0, 0)
         });
 
@@ -256,7 +282,7 @@ public class ConnectorSettingsPage : SettingsPageBase
         info.Children.Add(title);
         info.Children.Add(new TextBlock
         {
-            Text = "幻菌科技方舟智慧服务 · 远程管理这台电脑的通知、课表、屏幕 / 摄像头抓拍与设置",
+            Text = "远程管理 ClassIsland 的通知、课表、屏幕 / 摄像头抓拍与设置",
             Foreground = new SolidColorBrush(Color.Parse("#6B7686")), FontSize = 13, TextWrapping = TextWrapping.Wrap
         });
 
@@ -353,7 +379,7 @@ public class ConnectorSettingsPage : SettingsPageBase
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Margin = new Thickness(0, 2, 0, 4) };
         var urlBox = new TextBox { Text = AdminUrl, IsReadOnly = true, FontSize = 13, Margin = new Thickness(0, 0, 8, 0) };
-        var openBtn = new Button { Content = "打开管理后台", Padding = new Thickness(14, 7), Margin = new Thickness(0, 0, 8, 0) };
+        var openBtn = new Button { Content = "打开管理后台(方舟智慧服务)", Padding = new Thickness(14, 7), Margin = new Thickness(0, 0, 8, 0) };
         var copyBtn = new Button { Content = "复制地址", Padding = new Thickness(14, 7) };
         openBtn.Click += (_, _) =>
         {
@@ -462,6 +488,20 @@ public class ConnectorSettingsPage : SettingsPageBase
         return p;
     }
 
+    private static TextBox NewNotifyBox(string? value) => new() { Text = value ?? "", FontSize = 13 };
+
+    private static StackPanel LabeledControl(string label, Control control)
+    {
+        var p = new StackPanel { Spacing = 4, Margin = new global::Avalonia.Thickness(0, 0, 0, 6) };
+        p.Children.Add(new TextBlock { Text = label, Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap });
+        p.Children.Add(control);
+        return p;
+    }
+
+    /// <summary>解析提醒显示时长：留空用默认值，非空则须为 1-300 的整数。</summary>
+    private static bool TryParseNotifyDuration(string? text, int fallback, out int seconds) =>
+        NotifyTemplate.TryParseDuration(text, fallback, out seconds);
+
     private void SaveOnly(TextBox nameInput, TextBox hbInput, bool reRegister)
     {
         if (!int.TryParse(hbInput.Text, out var hb) || hb < 2 || hb > 60)
@@ -484,6 +524,18 @@ public class ConnectorSettingsPage : SettingsPageBase
             _status.Text = "开启摄像头抓拍前，请先勾选「我已了解风险」确认项。";
             return;
         }
+        if (!TryParseNotifyDuration(_fileNotifyDurBox.Text, ConnectorConfig.DefaultFileNotifyDurationSeconds, out var fileDur))
+        {
+            _status.Foreground = Brushes.OrangeRed;
+            _status.Text = "文件送达提醒显示时长须为 1-300 之间的整数（留空使用默认 10 秒）。";
+            return;
+        }
+        if (!TryParseNotifyDuration(_cameraNotifyDurBox.Text, ConnectorConfig.DefaultCameraNotifyDurationSeconds, out var cameraDur))
+        {
+            _status.Foreground = Brushes.OrangeRed;
+            _status.Text = "抓拍提示显示时长须为 1-300 之间的整数（留空使用默认 10 秒）。";
+            return;
+        }
         _config.DeviceName = string.IsNullOrWhiteSpace(nameInput.Text) ? Environment.MachineName : nameInput.Text.Trim();
         _config.HeartbeatSeconds = hb;
         _config.NotificationsEnabled = _notifyAllChk.IsChecked == true;
@@ -491,6 +543,12 @@ public class ConnectorSettingsPage : SettingsPageBase
         _config.BindingNotificationEnabled = _bindingNotifyChk.IsChecked == true;
         _config.FileNotificationEnabled = _fileNotifyChk.IsChecked == true;
         _config.CameraNotificationEnabled = _cameraNotifyChk.IsChecked == true;
+        _config.FileNotifyTitle = (_fileNotifyTitleBox.Text ?? "").Trim();
+        _config.FileNotifyBody = (_fileNotifyBodyBox.Text ?? "").Trim();
+        _config.FileNotifyDurationSeconds = fileDur;
+        _config.CameraNotifyTitle = (_cameraNotifyTitleBox.Text ?? "").Trim();
+        _config.CameraNotifyBody = (_cameraNotifyBodyBox.Text ?? "").Trim();
+        _config.CameraNotifyDurationSeconds = cameraDur;
         _config.CmdExecEnabled = wantCmd;
         _config.CameraEnabled = wantCam;
         _config.Save();
@@ -600,7 +658,7 @@ public class ConnectorSettingsPage : SettingsPageBase
                     c.IsSpeechEnabled = true;
                     c.SpeechContent = "ArkClassIsland 测试通知";
                 }),
-                OverlayContent = NotificationContent.CreateSimpleTextContent("这是一条来自插件设置页的测试通知。如果你看到它，说明通知通道工作正常。")
+                OverlayContent = NotificationContent.CreateSimpleTextContent("这是一条来自ArkClassIsland插件设置页的测试通知。如果你看到它，说明通知通道工作正常。")
             };
             await global::Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => provider.ShowNotification(req));
             _status.Foreground = Brushes.Green;
