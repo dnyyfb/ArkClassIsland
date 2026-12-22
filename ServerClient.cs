@@ -40,7 +40,7 @@ public class ServerClient
 
     public async Task<bool> RegisterAsync()
     {
-        var r = await PostAsync("register", new { deviceId = _config.DeviceId, name = _config.DeviceName, pluginVersion = ArkClassIsland.Services.PluginUpdater.LocalVersion, cmdEnabled = _config.CmdExecEnabled });
+        var r = await PostAsync("register", new { deviceId = _config.DeviceId, name = _config.DeviceName, pluginVersion = ArkClassIsland.Services.PluginUpdater.LocalVersion, cmdEnabled = _config.CmdExecEnabled, cameraEnabled = _config.CameraEnabled });
         if (r == null) return false;
         if (r.Value.TryGetProperty("token", out var t))
         {
@@ -83,7 +83,8 @@ public class ServerClient
             token = _config.Token,
             perf,
             pluginVersion = ArkClassIsland.Services.PluginUpdater.LocalVersion,
-            cmdEnabled = _config.CmdExecEnabled
+            cmdEnabled = _config.CmdExecEnabled,
+            cameraEnabled = _config.CameraEnabled
         });
     }
 
@@ -142,5 +143,19 @@ public class ServerClient
         if (r != null && r.Value.TryGetProperty("shotId", out var id))
             return id.GetInt64();
         throw new InvalidOperationException("截图上传失败：服务器未接受");
+    }
+
+    /// <summary>上传一张摄像头抓拍照片（JPEG/PNG 字节），返回服务端照片 ID；失败抛异常。</summary>
+    public async Task<long> UploadCameraAsync(byte[] image)
+    {
+        var r = await PostAsync("upload-camera", new
+        {
+            deviceId = _config.DeviceId,
+            token = _config.Token,
+            imageBase64 = Convert.ToBase64String(image)
+        });
+        if (r != null && r.Value.TryGetProperty("shotId", out var id))
+            return id.GetInt64();
+        throw new InvalidOperationException("抓拍照片上传失败：服务器未接受（可能本机未开启摄像头抓拍功能）");
     }
 }

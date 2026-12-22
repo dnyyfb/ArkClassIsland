@@ -21,7 +21,7 @@ public class ConnectorConfig
     public string Owner { get; set; } = "";
     /// <summary>是否已自动打开过浏览器引导授权（只自动打开一次，之后由设置页手动发起）。</summary>
     public bool BindPrompted { get; set; } = false;
-    /// <summary>插件提醒总开关；关闭后三类提醒一律不发送。默认 true，兼容缺少该字段的旧配置。</summary>
+    /// <summary>插件提醒总开关；关闭后各类提醒一律不发送。默认 true，兼容缺少该字段的旧配置。</summary>
     public bool NotificationsEnabled { get; set; } = true;
     /// <summary>网页端远程下发的强调通知是否启用。</summary>
     public bool RemoteNotificationEnabled { get; set; } = true;
@@ -29,8 +29,12 @@ public class ConnectorConfig
     public bool BindingNotificationEnabled { get; set; } = true;
     /// <summary>文件送达桌面提醒是否启用。</summary>
     public bool FileNotificationEnabled { get; set; } = true;
+    /// <summary>摄像头抓拍提示是否启用。默认 false：抓拍成功时默认不弹提醒。</summary>
+    public bool CameraNotificationEnabled { get; set; } = false;
     /// <summary>是否允许网页端远程执行 cmd 命令。默认 false：新装或更新插件后必须在设置页手动确认开启。</summary>
     public bool CmdExecEnabled { get; set; } = false;
+    /// <summary>是否允许网页端调用本机摄像头抓拍照片。默认 false：新装或更新插件后必须在设置页手动确认开启。</summary>
+    public bool CameraEnabled { get; set; } = false;
 
     [JsonIgnore] public string ConfigDir { get; private set; } = "";
 

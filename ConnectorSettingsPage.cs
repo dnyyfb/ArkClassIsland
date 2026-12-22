@@ -38,8 +38,11 @@ public class ConnectorSettingsPage : SettingsPageBase
     private readonly CheckBox _remoteNotifyChk;
     private readonly CheckBox _bindingNotifyChk;
     private readonly CheckBox _fileNotifyChk;
+    private readonly CheckBox _cameraNotifyChk;
     private readonly CheckBox _cmdEnableChk;
     private readonly CheckBox _cmdConfirmChk;
+    private readonly CheckBox _cameraEnableChk;
+    private readonly CheckBox _cameraConfirmChk;
 
     public ConnectorSettingsPage(ConnectorConfig config, IServiceProvider services)
     {
@@ -118,13 +121,20 @@ public class ConnectorSettingsPage : SettingsPageBase
             IsChecked = _config.FileNotificationEnabled,
             Margin = new global::Avalonia.Thickness(18, 0, 0, 2)
         };
+        _cameraNotifyChk = new CheckBox
+        {
+            Content = "抓拍提示 — 已抓拍照片（默认关闭）",
+            IsChecked = _config.CameraNotificationEnabled,
+            Margin = new global::Avalonia.Thickness(18, 0, 0, 2)
+        };
         root.Children.Add(_notifyAllChk);
         root.Children.Add(_remoteNotifyChk);
         root.Children.Add(_bindingNotifyChk);
         root.Children.Add(_fileNotifyChk);
+        root.Children.Add(_cameraNotifyChk);
         root.Children.Add(new TextBlock
         {
-            Text = "关闭某类开关后，插件不再发送该类提醒（不影响功能本身，例如下发的文件仍会保存到桌面）。关闭总开关则三类提醒全部静默。也可在 ClassIsland【提醒】设置中按渠道调整时长与语音。设置随「保存设置」生效。",
+            Text = "关闭某类开关后，插件不再发送该类提醒（不影响功能本身，例如下发的文件仍会保存到桌面）。关闭总开关则全部提醒静默。抓拍提示默认关闭：开启后每次摄像头抓拍成功会弹出醒目提醒，提示已抓拍照片。也可在 ClassIsland【提醒】设置中按渠道调整时长与语音。设置随「保存设置」生效。",
             Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 2, 0, 0)
         });
 
@@ -147,6 +157,28 @@ public class ConnectorSettingsPage : SettingsPageBase
         root.Children.Add(new TextBlock
         {
             Text = "该功能默认关闭：更新或新装插件后，必须在此手动勾选两项并保存，网页端才会出现「远程命令」页。关闭后网页端不显示命令功能，插件也会拒绝执行。命令以当前登录用户权限通过 cmd.exe 执行，请仅在可信环境下开启，并强烈建议先在方舟智慧服务开启两步验证（账号安全设置）。",
+            Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 2, 0, 0)
+        });
+
+        // ---- 摄像头抓拍（默认关闭：更新或新装后需手动确认开启） ----
+        root.Children.Add(SectionTitle("摄像头抓拍（默认关闭）"));
+        _cameraEnableChk = new CheckBox
+        {
+            Content = "允许网页端调用本机摄像头抓拍照片（涉及隐私）",
+            IsChecked = _config.CameraEnabled,
+            Margin = new global::Avalonia.Thickness(0, 0, 0, 2)
+        };
+        _cameraConfirmChk = new CheckBox
+        {
+            Content = "我已了解风险：摄像头可能拍到他人与周围环境，网页端账号被他人登录后也可发起抓拍",
+            IsChecked = _config.CameraEnabled,
+            Margin = new global::Avalonia.Thickness(18, 0, 0, 2)
+        };
+        root.Children.Add(_cameraEnableChk);
+        root.Children.Add(_cameraConfirmChk);
+        root.Children.Add(new TextBlock
+        {
+            Text = "该功能默认关闭：更新或新装插件后，必须在此手动勾选两项并保存，网页端才会出现「摄像头抓拍」页。每次抓拍仅在你点击网页端「立即抓拍」后调用默认摄像头拍一张照片并上传，不会随心跳或定时自动抓拍。抓拍成功后的提醒默认关闭，可在上方「通知设置」中开启「抓拍提示」。请在符合学校规定的前提下使用，勿在私密场所或与教学管理无关的场景开启。",
             Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new global::Avalonia.Thickness(0, 2, 0, 0)
         });
 
@@ -224,7 +256,7 @@ public class ConnectorSettingsPage : SettingsPageBase
         info.Children.Add(title);
         info.Children.Add(new TextBlock
         {
-            Text = "幻菌科技方舟智慧服务 · 远程管理这台电脑的通知、课表、截图与设置",
+            Text = "幻菌科技方舟智慧服务 · 远程管理这台电脑的通知、课表、屏幕 / 摄像头抓拍与设置",
             Foreground = new SolidColorBrush(Color.Parse("#6B7686")), FontSize = 13, TextWrapping = TextWrapping.Wrap
         });
 
@@ -445,13 +477,22 @@ public class ConnectorSettingsPage : SettingsPageBase
             _status.Text = "开启远程命令前，请先勾选「我已了解风险」确认项。";
             return;
         }
+        var wantCam = _cameraEnableChk.IsChecked == true;
+        if (wantCam && _cameraConfirmChk.IsChecked != true)
+        {
+            _status.Foreground = Brushes.OrangeRed;
+            _status.Text = "开启摄像头抓拍前，请先勾选「我已了解风险」确认项。";
+            return;
+        }
         _config.DeviceName = string.IsNullOrWhiteSpace(nameInput.Text) ? Environment.MachineName : nameInput.Text.Trim();
         _config.HeartbeatSeconds = hb;
         _config.NotificationsEnabled = _notifyAllChk.IsChecked == true;
         _config.RemoteNotificationEnabled = _remoteNotifyChk.IsChecked == true;
         _config.BindingNotificationEnabled = _bindingNotifyChk.IsChecked == true;
         _config.FileNotificationEnabled = _fileNotifyChk.IsChecked == true;
+        _config.CameraNotificationEnabled = _cameraNotifyChk.IsChecked == true;
         _config.CmdExecEnabled = wantCmd;
+        _config.CameraEnabled = wantCam;
         _config.Save();
         _status.Foreground = Brushes.Green;
         _status.Text = "设置已保存。" + (reRegister ? "正在重新注册……" : "");

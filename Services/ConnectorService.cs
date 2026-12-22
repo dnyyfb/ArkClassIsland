@@ -248,6 +248,28 @@ public class ConnectorService : BackgroundService
                 _config.Save();
                 return string.IsNullOrWhiteSpace(text) ? "文字已清空" : "文字已更新";
             }
+            case "camera":
+            {
+                // 摄像头抓拍：默认关闭，必须在插件设置页手动确认开启后才会执行
+                if (!_config.CameraEnabled)
+                    throw new InvalidOperationException("本机未开启摄像头抓拍功能，请在 ClassIsland 的 ArkClassIsland 插件设置页手动确认开启");
+                // 仅网页端点击「立即抓拍」产生此指令；绝不在心跳中自动抓拍
+                var (jpeg, camName) = await CameraCapture.CaptureJpegAsync();
+                var shotId = await _client.UploadCameraAsync(jpeg);
+                // 抓拍提示默认关闭，需在插件设置页「通知设置」手动开启
+                if (_config.NotificationsEnabled && _config.CameraNotificationEnabled)
+                {
+                    try
+                    {
+                        await ShowNotificationAsync<CameraNotificationProvider>(
+                            "摄像头已抓拍照片",
+                            $"方舟智慧服务刚刚抓拍了 1 张照片（#{shotId}，{jpeg.Length / 1024} KB）。如非本人操作，请立即检查账号安全。",
+                            10, false);
+                    }
+                    catch { }
+                }
+                return $"抓拍成功并已上传（#{shotId}，{jpeg.Length / 1024} KB，摄像头：{camName}）";
+            }
             case "send-file":
             {
                 // 网页端上传的文件：凭一次性令牌下载，保存到当前用户桌面。
